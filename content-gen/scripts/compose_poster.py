@@ -185,19 +185,49 @@ def auto_digit_height(val_str: str, base_height: int) -> int:
 
 
 def rb_price_sprites_html(amount_int: int, base_height: int) -> str:
+    """
+    Panel D — Retail US stacked price-tag rhythm (100% EXACT, zero rounding):
+      Rp7.900   -> BIG [7]  + stacked [.9 / RB]
+      Rp47.300  -> BIG [47] + stacked [.3 / RB]
+      Rp108.000 -> BIG [108] + [RB]  (no decimal row when exact multiple of 1.000)
+      Rp215.700 -> BIG [215] + stacked [.7 / RB]
+    """
     val_str = format_rb_value(amount_int)
-    dh = auto_digit_height(val_str, base_height)
-    dot_size = int(dh * 0.66)
-    rb_size = max(20, int(dh * 0.36))
-    parts = []
-    for ch in val_str:
-        if ch.isdigit():
-            d_uri = require_asset(f"assets/numbers/{ch}.png")
-            parts.append(f'<img class="digit" src="{d_uri}" style="height:{dh}px;" alt="{ch}"/>')
-        elif ch == ".":
-            parts.append(f'<span class="dot-sep" style="font-size:{dot_size}px;">.</span>')
-    parts.append(f'<span class="rb-sup" style="font-size:{rb_size}px;">RB</span>')
-    return "".join(parts)
+    if "." in val_str:
+        whole_str, dec_str = val_str.split(".", 1)
+    else:
+        whole_str, dec_str = val_str, ""
+
+    dh = auto_digit_height(whole_str, base_height)
+    # Extra gentle shrink if decimal stack sits beside a 3-digit whole number (e.g. 215 + .7/RB)
+    if dec_str and len(whole_str) >= 3:
+        dh = int(dh * 0.90)
+
+    whole_parts = [
+        f'<img class="digit" src="{require_asset(f"assets/numbers/{ch}.png")}" style="height:{dh}px;" alt="{ch}"/>'
+        for ch in whole_str if ch.isdigit()
+    ]
+    whole_html = "".join(whole_parts)
+
+    dec_h = max(24, int(dh * 0.40))
+    dot_sz = max(18, int(dec_h * 0.72))
+    rb_sz = max(16, int(dh * 0.24))
+
+    if dec_str:
+        dec_digits = "".join(
+            f'<img class="digit-mini" src="{require_asset(f"assets/numbers/{ch}.png")}" style="height:{dec_h}px;" alt="{ch}"/>'
+            for ch in dec_str if ch.isdigit()
+        )
+        stack_html = (
+            f'<div class="us-stack">'
+            f'<span class="us-dec-row"><span class="dot-mini" style="font-size:{dot_sz}px;">.</span>{dec_digits}</span>'
+            f'<span class="us-unit" style="font-size:{rb_sz}px;">RB</span>'
+            f'</div>'
+        )
+    else:
+        stack_html = f'<span class="us-unit us-unit-solo" style="font-size:{max(18, int(dh * 0.29))}px;">RB</span>'
+
+    return f'{whole_html}{stack_html}'
 
 
 def exact_rp(amount_int: int) -> str:
@@ -346,30 +376,42 @@ def build_common_css(font_uri: str, has_fg: bool, hero_offset_y: int = 0, scrim_
     opacity: 0.96;
   }}
 
-  /* Numeric Sprite Lockup */
+  /* Panel D — Retail US Stacked Price-Tag Numeric Lockup */
   .digit {{
     position: relative; z-index: 1; width: auto; margin: 0 -6.5px;
     filter: drop-shadow(0 8px 18px rgba(0, 160, 255, 0.52)) drop-shadow(0 4px 8px rgba(0,0,0,0.68));
   }}
-  .dot-sep {{
+  .digit-mini {{
+    position: relative; z-index: 2; width: auto; margin: 0 -3px;
+    filter: drop-shadow(0 3px 8px rgba(0, 175, 255, 0.55)) drop-shadow(0 2px 5px rgba(0,0,0,0.75));
+  }}
+  .us-stack {{
     position: relative; z-index: 6;
-    color: #FFFFFF; -webkit-text-stroke: 2.5px #0A2E66;
+    display: flex; flex-direction: column; align-items: flex-start; justify-content: center;
+    margin-left: 5px; gap: 5px; align-self: center;
+  }}
+  .us-dec-row {{
+    display: flex; align-items: flex-end; line-height: 1;
+  }}
+  .dot-mini {{
+    color: #FFFFFF; -webkit-text-stroke: 1.8px #0A2E66;
     font-family: 'Arial Black', 'Audiowide', sans-serif;
-    font-weight: 900; align-self: flex-end; line-height: 0.42;
-    margin: 0 3px 0 3px; padding-bottom: 10px;
-    text-shadow: 0 0 14px #00D4FF, 0 3px 8px rgba(0,0,0,0.85);
+    font-weight: 900; line-height: 0.40;
+    margin: 0 1px 0 0; padding-bottom: 4px;
+    text-shadow: 0 0 10px #00D4FF, 0 2px 6px rgba(0,0,0,0.85);
     transform: skewX(-10deg);
   }}
-  .rb-sup {{
-    position: relative; z-index: 7;
-    color: #FFD86A; margin-left: 5px; margin-top: 2px;
-    letter-spacing: 0.8px; line-height: 1;
+  .us-unit {{
+    color: #FFD86A; letter-spacing: 0.8px; line-height: 1;
     padding: 4px 9px 3px;
-    background: linear-gradient(135deg, rgba(16, 36, 74, 0.94), rgba(8, 17, 36, 0.97));
+    background: linear-gradient(135deg, rgba(16, 36, 74, 0.95), rgba(8, 17, 36, 0.98));
     border: 1.5px solid #F4B400; border-radius: 7px;
     transform: skewX(-10deg);
     text-shadow: 0 0 10px rgba(244, 180, 0, 0.72);
-    box-shadow: 0 6px 14px rgba(0, 0, 0, 0.55);
+    box-shadow: 0 6px 14px rgba(0, 0, 0, 0.58);
+  }}
+  .us-unit-solo {{
+    position: relative; z-index: 7; margin-left: 7px; margin-top: 4px; align-self: flex-start;
   }}
 
   /* 2.5D foreground character cutout */
@@ -423,7 +465,7 @@ def build_3tier_html(game, items, keyart_abs, fg_abs, headline, subheadline="Top
     accent_slashes_uri = require_asset("assets/brand/icons/accent_slashes.png")
 
     item_sizes = [196, 224, 244]  # Progressive visual scale!
-    price_bases = [82, 76, 80]
+    price_bases = [92, 88, 90]
 
     cols_html = []
     for i, item in enumerate(items):
@@ -505,7 +547,7 @@ def build_3tier_html(game, items, keyart_abs, fg_abs, headline, subheadline="Top
   }}
   .price-wrap {{
     position: relative; z-index: 4;
-    display: flex; align-items: flex-start; justify-content: center;
+    display: flex; align-items: center; justify-content: center;
     line-height: 1; padding-top: 2px;
   }}
 </style></head>
