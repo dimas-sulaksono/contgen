@@ -17,7 +17,7 @@ python3 scripts/compose_poster.py \
   --items "23 Tokens,80 Tokens,240 Tokens" \
   --headline "LEGEND OF HEI!" \
   --subheadline "Top up beres, tinggal gas." \
-  --keyart .scratch/hok_hei_keyart_raw.jpg \
+  --keyart content-gen/assets/keyarts/honor-of-kings_hei_keyart.jpg \
   --scrim-mode cinematic \
   --no-cutout \
   --out content-gen/samples/honor-of-kings_official_3tier_v4_hei.png

@@ -15,7 +15,8 @@ python3 scripts/compose_poster.py \
   --game free-fire --template 3tier \
   --items "10 Diamond,140 Diamond,355 Diamond" \
   --headline "WINTERLANDS 2026!" \
-  --keyart .scratch/ff_v6_winterlands_keyart.jpg \
+  --subheadline "Top up beres, tinggal gas." \
+  --keyart content-gen/assets/keyarts/free-fire_winterlands_keyart.jpg \
   --scrim-mode cinematic \
   --no-cutout \
   --hero-offset-y 135 \
