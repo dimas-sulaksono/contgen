@@ -38,8 +38,8 @@ positioning:
 voice:
   # Diambil dari copy situs. Gunakan sebagai baseline, bukan aturan final.
   register: "santai, kamu-form, bahasa gamer ('Gas Main!', 'push rank')"
-  observed_phrases: ["harga bersahabat", "cepat masuk", "bayarnya gampang", "Gas Main!", "siap push rank"]
-  avoid: []                            # TODO(user): kata/klaim terlarang (mis. klaim 'termurah' tanpa bukti)
+  observed_phrases: ["harga bersahabat", "cepat masuk", "bayarnya gampang", "Gas Main!", "siap push rank", "Top up beres, tinggal gas."]
+  avoid: ["HARGA EKSAK • CEPAT MASUK • SIAP MAIN", "SIAP MAIN", "HARGA EKSAK"]
 
 visual:
   # Sumber: class warna di HTML situs. Tema gelap & terang tersedia.

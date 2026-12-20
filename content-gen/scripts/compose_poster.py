@@ -240,7 +240,33 @@ def tier_item_uri(game_slug: str, idx_1based: int) -> str:
     return require_asset(fallbacks.get(idx_1based, "assets/brand/icons/icon_diamond.png"))
 
 
-def build_common_css(font_uri: str, has_fg: bool, hero_offset_y: int = 0) -> str:
+def build_common_css(font_uri: str, has_fg: bool, hero_offset_y: int = 0, scrim_mode: str = "default") -> str:
+    if scrim_mode == "cinematic":
+        top_scrim_css = """
+    height: 920px;
+    background: linear-gradient(180deg,
+      rgba(6, 14, 30, 0.72) 0%,
+      rgba(8, 20, 44, 0.42) 48%,
+      rgba(10, 24, 50, 0.14) 76%,
+      rgba(10, 20, 40, 0.00) 100%);"""
+        burst_css = """
+    background: radial-gradient(ellipse at center,
+      rgba(45, 155, 240, 0.16) 0%,
+      rgba(26, 74, 124, 0.05) 48%,
+      rgba(8, 18, 38, 0.00) 75%);"""
+    else:
+        top_scrim_css = """
+    height: 1000px;
+    background: linear-gradient(180deg,
+      rgba(6, 15, 34, 0.94) 0%,
+      rgba(9, 24, 54, 0.80) 44%,
+      rgba(12, 30, 62, 0.36) 76%,
+      rgba(12, 24, 44, 0.00) 100%);"""
+        burst_css = """
+    background: radial-gradient(ellipse at center,
+      rgba(45, 155, 240, 0.24) 0%,
+      rgba(26, 74, 124, 0.08) 48%,
+      rgba(8, 18, 38, 0.00) 75%);"""
     return f"""
   @font-face {{
     font-family: 'Audiowide';
@@ -263,24 +289,15 @@ def build_common_css(font_uri: str, has_fg: bool, hero_offset_y: int = 0) -> str
     width: 1440px; height: 1920px; transform: translateX(-50%);
     object-fit: cover; object-position: center bottom; z-index: 1;
   }}
-  /* Deeper atmospheric top scrim so frameless 3D items & prices pop like 9.png */
+  /* Deeper atmospheric top scrim so frameless 3D items & prices pop cleanly */
   .top-scrim {{
-    position: absolute; top: 0; left: 0; right: 0; height: 1000px;
-    background: linear-gradient(180deg,
-      rgba(6, 15, 34, 0.94) 0%,
-      rgba(9, 24, 54, 0.80) 44%,
-      rgba(12, 30, 62, 0.36) 76%,
-      rgba(12, 24, 44, 0.00) 100%);
+    position: absolute; top: 0; left: 0; right: 0;{top_scrim_css}
     z-index: 2;
   }}
-  /* Soft radial speed-lines / burst behind header like agency esports posters */
+  /* Soft radial burst behind header */
   .radial-burst {{
     position: absolute; top: 140px; left: 50%; transform: translateX(-50%);
-    width: 1380px; height: 760px;
-    background: radial-gradient(ellipse at center,
-      rgba(45, 155, 240, 0.24) 0%,
-      rgba(26, 74, 124, 0.08) 48%,
-      rgba(8, 18, 38, 0.00) 75%);
+    width: 1380px; height: 760px;{burst_css}
     z-index: 2; pointer-events: none;
   }}
   .zone-header {{
@@ -324,9 +341,9 @@ def build_common_css(font_uri: str, has_fg: bool, hero_offset_y: int = 0) -> str
     filter: drop-shadow(0 0 18px rgba(244, 180, 0, 0.55));
   }}
   .headline-sub {{
-    font-size: 26px; letter-spacing: 2.5px; color: #E4F4FF;
-    text-shadow: 0 3px 12px rgba(0,0,0,0.75), 0 0 18px rgba(45,155,240,0.45);
-    opacity: 0.94;
+    font-size: 30px; letter-spacing: 1.2px; color: #E8F6FF;
+    text-shadow: 0 3px 12px rgba(0,0,0,0.78), 0 0 18px rgba(45,155,240,0.48);
+    opacity: 0.96;
   }}
 
   /* Numeric Sprite Lockup */
@@ -398,7 +415,7 @@ def build_common_css(font_uri: str, has_fg: bool, hero_offset_y: int = 0) -> str
 """
 
 
-def build_3tier_html(game, items, keyart_abs, fg_abs, headline, hero_offset_y: int = 0) -> str:
+def build_3tier_html(game, items, keyart_abs, fg_abs, headline, subheadline="Top up beres, tinggal gas.", hero_offset_y: int = 0, scrim_mode: str = "default") -> str:
     logo_uri = require_asset("assets/brand/akungame_logo_transparent.png")
     font_uri = require_asset("assets/brand/fonts/Audiowide-Regular.ttf")
     cta_gold_uri = require_asset("assets/cta/cta_gas_main_gold.png")
@@ -432,7 +449,7 @@ def build_3tier_html(game, items, keyart_abs, fg_abs, headline, hero_offset_y: i
     return f"""<!DOCTYPE html>
 <html lang="id"><head><meta charset="utf-8"/>
 <style>
-{build_common_css(font_uri, bool(fg_abs), hero_offset_y)}
+{build_common_css(font_uri, bool(fg_abs), hero_offset_y, scrim_mode)}
   /* FRAMELESS FLOATING 3-TIER SHOWCASE (NO HEAVY BOXES!) */
   .tiers-stage {{
     position: absolute; top: 368px; left: 48px; right: 48px;
@@ -502,7 +519,7 @@ def build_3tier_html(game, items, keyart_abs, fg_abs, headline, hero_offset_y: i
   </div>
   <div class="zone-headline">
     <div class="headline-text">{split_headline(headline)}</div>
-    <div class="headline-sub">HARGA EKSAK • CEPAT MASUK • SIAP MAIN</div>
+    <div class="headline-sub">{subheadline}</div>
   </div>
   <div class="tiers-stage">{"".join(cols_html)}</div>
   {fg_tag}
@@ -523,7 +540,7 @@ def build_3tier_html(game, items, keyart_abs, fg_abs, headline, hero_offset_y: i
 </div></body></html>"""
 
 
-def build_hero_html(game, item, keyart_abs, fg_abs, headline, hero_offset_y: int = 0) -> str:
+def build_hero_html(game, item, keyart_abs, fg_abs, headline, subheadline="Top up beres, tinggal gas.", hero_offset_y: int = 0, scrim_mode: str = "default") -> str:
     logo_uri = require_asset("assets/brand/akungame_logo_transparent.png")
     font_uri = require_asset("assets/brand/fonts/Audiowide-Regular.ttf")
     cta_gold_uri = require_asset("assets/cta/cta_gas_main_gold.png")
@@ -539,7 +556,7 @@ def build_hero_html(game, item, keyart_abs, fg_abs, headline, hero_offset_y: int
     return f"""<!DOCTYPE html>
 <html lang="id"><head><meta charset="utf-8"/>
 <style>
-{build_common_css(font_uri, bool(fg_abs), hero_offset_y)}
+{build_common_css(font_uri, bool(fg_abs), hero_offset_y, scrim_mode)}
   .hero-stage {{
     position: absolute; top: 378px; left: 72px; right: 72px; height: 390px;
     display: flex; align-items: center; justify-content: center; gap: 64px;
@@ -589,7 +606,7 @@ def build_hero_html(game, item, keyart_abs, fg_abs, headline, hero_offset_y: int
   </div>
   <div class="zone-headline">
     <div class="headline-text">{split_headline(headline)}</div>
-    <div class="headline-sub">HARGA EKSAK • CEPAT MASUK • SIAP MAIN</div>
+    <div class="headline-sub">{subheadline}</div>
   </div>
   <div class="hero-stage">
     <div class="hero-item-col">
@@ -626,10 +643,12 @@ def main():
     parser.add_argument("--template", choices=["3tier", "hero"], default="3tier", help="Template layout variant")
     parser.add_argument("--items", help="Comma-separated item labels/IDs (3 for 3tier, 1 for hero)")
     parser.add_argument("--headline", default="GAS PUSH RANK!", help="Banner headline text")
+    parser.add_argument("--subheadline", default="Top up beres, tinggal gas.", help="Dynamic subheadline copy (modern gamer voice)")
     parser.add_argument("--keyart", required=True, help="Clean text-free key art image path")
     parser.add_argument("--foreground", help="Optional pre-cut transparent RGBA foreground PNG")
     parser.add_argument("--no-cutout", action="store_true", help="Skip 2.5D cutout (Linux/CI fast fallback)")
     parser.add_argument("--hero-offset-y", type=int, default=0, help="Push key art + 2.5D cutout down in px to guarantee headroom below prices")
+    parser.add_argument("--scrim-mode", choices=["default", "cinematic"], default="default", help="Use lighter cinematic top scrim to preserve rich battleground backgrounds")
     parser.add_argument("--chrome", help="Override Chrome/Chromium executable path")
     parser.add_argument("--out", required=True, help="Output PNG path")
     args = parser.parse_args()
@@ -652,9 +671,9 @@ def main():
             fg_path = try_generate_foreground_cutout(os.path.abspath(args.keyart), tmp_dir, args.no_cutout)
 
         html = (
-            build_hero_html(game, items[0], args.keyart, fg_path, args.headline, args.hero_offset_y)
+            build_hero_html(game, items[0], args.keyart, fg_path, args.headline, args.subheadline, args.hero_offset_y, args.scrim_mode)
             if args.template == "hero"
-            else build_3tier_html(game, items, args.keyart, fg_path, args.headline, args.hero_offset_y)
+            else build_3tier_html(game, items, args.keyart, fg_path, args.headline, args.subheadline, args.hero_offset_y, args.scrim_mode)
         )
         html_path = os.path.join(tmp_dir, "poster.html")
         with open(html_path, "w", encoding="utf-8") as f:
