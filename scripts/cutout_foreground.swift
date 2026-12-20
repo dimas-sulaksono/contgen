@@ -1,0 +1,1 @@
+../content-gen/scripts/cutout_foreground.swift

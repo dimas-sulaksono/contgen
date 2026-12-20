@@ -17,3 +17,15 @@
   - Contoh 1: `"Mau gacha skin atau push rank MLBB malam ini? Top up mulai Rp2.700, langsung masuk! ⚡"`
   - Contoh 2: `"Free Fire squad udah ngumpul tapi diamond masih kosong? Isi mulai Rp3.000, cepat masuk! ⚡"`
 - **Pola Body:** Daftar 3 nominal berjenjang dengan tanda `✅` + 1 baris jaminan keamanan/jam operasional `🛡️` + CTA langsung ke `akungame.id`.
+
+---
+
+## WP-03: In-Game Native UI + 2.5D Depth Layering & Reference-Guided Character (Skor QA: 5.0/5.0)
+- **Digunakan pada:** [`samples/mlbb_weekly_diamond_pass.md`](../samples/mlbb_weekly_diamond_pass.md), [`samples/honor-of-kings_80-tokens.md`](../samples/honor-of-kings_80-tokens.md), [`samples/dragon-nest_cash-pack.md`](../samples/dragon-nest_cash-pack.md)
+- **Struktur Visual:**
+  1. **Grounding Karakter Asli:** Wajib menyertakan maksimal 3 file aset referensi resmi di `assets/references/` melalui parameter `MediaPaths` (bukan text-to-image murni).
+  2. **Chamfered 45° Glassmorphic HUD:** Panel promosi berbentuk modul HUD sci-fi/fantasi semi-transparan dengan pinggiran neon cyan tipis dan mesh hologram.
+  3. **2.5D Depth Layering:** Rambut, senjata, jubah, atau aksesoris karakter menembus/overlap sedikit ke bawah batas kotak HUD agar terasa menyatu di kedalaman z-axis in-game.
+  4. **Single Hero / Multi-Tier Pricing Eksak:** Angka harga IDR eksak dari `brand_matrix.json` (mis. WDP Rp32.900) dengan tipografi DM Sans putih tajam dan aksen emas `#F4B400`/`#FFD86A`.
+  5. **CTA & Trust Anchors:** Tombol emas kontras tinggi bertuliskan `"TOP UP SEKARANG DI AKUNGAME.ID"` diapit trust badges proses instan, legalitas 100%, dan transaksi aman.
+

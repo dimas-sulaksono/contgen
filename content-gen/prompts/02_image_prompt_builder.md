@@ -33,7 +33,8 @@
   - Gunakan **harga eksak** dari `brand_matrix.json` (mis. `Rp2.700`, `Rp12.200`, `Rp32.900`), bukan pembulatan `"Rp29rb-an"`, dan **tanpa harga coret palsu**.
 - **Zona 3 — Key Art & Bottom CTA Bar (55% bawah):**
   - Ilustrasi suasana/karakter bergaya game terkait (tanpa menjiplak logo/art berhak cipta milik pihak ketiga).
-  - **Bottom CTA Bar (Adaptasi Pola IG5):** Pill button emas `#F4B400` (`"Top Up di akungame.id"`) + sub-badge biru `#2D9BF0` (`"Proses Cepat • Harga Bersahabat"`).
+  - **Bottom CTA Bar (Adaptasi Pola IG5 & Design System Resmi Akunmu):** Gunakan aset resmi `assets/cta/cta_gas_main_gold.png` (primary gold `"GAS MAIN SEKARANG!"`) atau `assets/cta/cta_gas_main_blue.png` (secondary electric blue) + `assets/cta/domain_banner_gold.png` (`akungame.id`). Logo resmi wajib dari `assets/brand/akungame_logo_transparent.png` (dilarang menggambar ulang logo palsu).
+  - **Tipografi Angka Harga & Nominal (Redenominasi Eksak Superskrip `RB`):** Rujuk set angka resmi di `assets/numbers/{0..9}.png` atau `assets/references/design_system/cta_numbers_master_sheet.png` (hasil recolor Electric Blue–Cyan–Gold). Untuk **Jalur B (Produksi Rutin Deterministik)**, jalankan `python3 scripts/compose_poster.py --game <slug> --template <3tier|hero> --keyart <path> --out <out.png>` yang otomatis menarik harga dari `brand_matrix.json`, memakai format titik desimal superskrip `RB` (mis. `2.7^RB`, `32.9^RB`, `108^RB`) **tanpa** micro-label `Eksak: Rp...` di kartu visual (tetap cantumkan Rp eksak di caption), dan memiliki fallback lintas-platform Linux/CI tanpa `swift`. Jika salah satu aset wajib tidak ditemukan, **hentikan eksekusi** — jangan mengganti dengan placeholder/logo karangan.
 
 ### B. Teknik "In-Game Native UI & 2.5D Depth Layering" (Hasil Deep-Dive `4.png` & `5.png`)
 

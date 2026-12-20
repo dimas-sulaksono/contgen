@@ -118,7 +118,40 @@ def main():
     success &= check_file(os.path.join(SKILL_DIR, "memory", "winning_patterns.md"), "Winning Patterns Doc")
     success &= check_jsonl(os.path.join(SKILL_DIR, "memory", "lessons_learned.jsonl"), "Reflexion Loop Memory")
 
-    # 6. Check Assets & References
+    # 6. Check Official Compositor Scripts
+    success &= check_file(os.path.join(SKILL_DIR, "scripts", "compose_poster.py"), "Official Hybrid Poster Compositor")
+    success &= check_file(os.path.join(SKILL_DIR, "scripts", "cutout_foreground.swift"), "Optional macOS Vision Cutout Helper")
+
+    # 7. Check Mandatory Brand Assets (Anti-Hallucination Guard)
+    mandatory_brand_assets = [
+        ("assets/brand/akungame_logo_master.jpeg", "Official Logo Master"),
+        ("assets/brand/akungame_logo_transparent.png", "Official Logo Transparent PNG"),
+        ("assets/brand/akungame_icon_mark.png", "Official AG Icon Mark"),
+        ("assets/brand/fonts/Audiowide-Regular.ttf", "Brand Display Font (Audiowide OFL)"),
+        ("assets/brand/hud_frame_wide.png", "HUD Frame Wide"),
+        ("assets/cta/cta_gas_main_gold.png", "CTA Gas Main Gold"),
+        ("assets/cta/cta_gas_main_blue.png", "CTA Gas Main Blue"),
+        ("assets/cta/domain_banner_gold.png", "Domain Banner Gold"),
+        ("assets/cta/domain_banner_official_web.png", "Domain Banner Official Web"),
+        ("assets/references/design_system/cta_numbers_master_sheet.png", "Design System Master Sheet"),
+    ]
+    for rel, desc in mandatory_brand_assets:
+        success &= check_file(os.path.join(SKILL_DIR, rel), desc)
+
+    missing_nums = [str(d) for d in range(10) if not os.path.exists(os.path.join(SKILL_DIR, "assets", "numbers", f"{d}.png"))]
+    if missing_nums:
+        print(f"❌ Missing numeric sprites: {', '.join(missing_nums)} in content-gen/assets/numbers/")
+        success = False
+    else:
+        print("✅ Found: Numeric sprites 0–9 (content-gen/assets/numbers/0..9.png)")
+
+    # 8. Check 4 Main Game Asset Kits (Official Logo + 3D Item Tiers)
+    main_games = ["mobile-legends", "free-fire", "honor-of-kings", "valorant"]
+    for gslug in main_games:
+        for fname in ["logo.png", "tier_1.png", "tier_2.png", "tier_3.png"]:
+            success &= check_file(os.path.join(SKILL_DIR, "assets", "games", gslug, fname), f"Game Asset {gslug}/{fname}")
+
+    # 9. Check Assets & References
     ref_dir = os.path.join(SKILL_DIR, "assets", "references")
     if os.path.exists(ref_dir):
         files = [f for f in os.listdir(ref_dir) if not f.startswith(".")]

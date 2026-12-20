@@ -56,8 +56,34 @@ visual:
   typography: "DM Sans"
   shape_language: "rounded-full buttons, rounded-2xl cards, soft glow shadow berwarna biru"
   mascot: null                          # TODO(user): ada maskot/karakter resmi?
-  logo_asset: "/static/akunmu-tech.png (dari situs)"
-  assets_allowed_to_reuse: []           # TODO(user): daftar aset resmi yang boleh dipakai di gambar
+  logo_asset: "content-gen/assets/brand/akungame_logo_transparent.png"
+  logo_master_asset: "content-gen/assets/brand/akungame_logo_master.jpeg"
+  logo_icon_mark: "content-gen/assets/brand/akungame_icon_mark.png"
+  brand_font_display: "content-gen/assets/brand/fonts/Audiowide-Regular.ttf"
+  assets_allowed_to_reuse:
+    - "content-gen/assets/brand/akungame_logo_transparent.png"
+    - "content-gen/assets/brand/akungame_icon_mark.png"
+    - "content-gen/assets/cta/cta_gas_main_gold.png"
+    - "content-gen/assets/cta/cta_gas_main_blue.png"
+    - "content-gen/assets/cta/domain_banner_gold.png"
+    - "content-gen/assets/cta/domain_banner_official_web.png"
+    - "content-gen/assets/brand/hud_frame_wide.png"
+    - "content-gen/assets/brand/hud_frame_square.png"
+    - "content-gen/assets/brand/hud_frame_portrait.png"
+    - "content-gen/assets/references/design_system/cta_numbers_master_sheet.png"
+    - "content-gen/assets/numbers/{0..9}.png"
+  design_system:
+    logo_transparent: "content-gen/assets/brand/akungame_logo_transparent.png"
+    cta_primary: "content-gen/assets/cta/cta_gas_main_gold.png"
+    cta_secondary: "content-gen/assets/cta/cta_gas_main_blue.png"
+    domain_banner_primary: "content-gen/assets/cta/domain_banner_gold.png"
+    domain_banner_alt: "content-gen/assets/cta/domain_banner_official_web.png"
+    numbers_set: "content-gen/assets/numbers/"
+    hud_frames_dir: "content-gen/assets/brand/"
+    icons_dir: "content-gen/assets/brand/icons/"
+    tags_dir: "content-gen/assets/brand/tags/"
+    master_reference_sheet: "content-gen/assets/references/design_system/cta_numbers_master_sheet.png"
+    missing_asset_policy: "HARD_FAIL — Jika salah satu aset wajib hilang atau berubah nama, hentikan eksekusi dan minta klarifikasi; DILARANG mengarang logo/CTA/angka pengganti."
 
 content_rules:
   must_include_cta_to: "akungame.id"

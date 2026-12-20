@@ -1,0 +1,688 @@
+#!/usr/bin/env python3
+"""
+Official Akunmu Game (akungame.id) Frameless Hybrid Poster Compositor (v3)
+Output: 1440 x 1800 px (exact 4:5 vertical Instagram feed)
+
+Upgrades in v3:
+- Frameless floating 3-tier & hero showcase (no rigid heavy boxes — inspired by top agency layout)
+- Official game logos in header right: content-gen/assets/games/<slug>/logo.png
+- Authentic 3D tiered game currency/item sprites: content-gen/assets/games/<slug>/tier_{1,2,3}.png
+- Zero-hallucination pricing loaded directly from content-gen/memory/brand_matrix.json
+- Permanent dot-decimal superscript RB pricing using sliced brand sprites (0..9.png),
+  WITHOUT redundant "Eksak: Rp..." micro-label inside cards (exact Rp belongs in caption)
+- Cross-platform optional 2.5D foreground cutout (macOS Vision -> rembg -> clean flat fallback)
+"""
+import argparse
+import json
+import os
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
+SKILL_DIR = os.path.dirname(SCRIPT_DIR)
+BRAND_MATRIX_PATH = os.path.join(SKILL_DIR, "memory", "brand_matrix.json")
+SWIFT_CUTOUT_SCRIPT = os.path.join(SCRIPT_DIR, "cutout_foreground.swift")
+
+
+def require_asset(rel_from_skill: str) -> str:
+    abs_p = os.path.join(SKILL_DIR, rel_from_skill)
+    if not os.path.exists(abs_p):
+        print(
+            f"❌ HARD_FAIL: Mandatory brand asset missing: content-gen/{rel_from_skill}\n"
+            "   Run `python3 scripts/validate_system.py` to inspect brand assets.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    return f"file://{abs_p}"
+
+
+def optional_asset(rel_from_skill: str) -> str | None:
+    abs_p = os.path.join(SKILL_DIR, rel_from_skill)
+    return f"file://{abs_p}" if os.path.exists(abs_p) else None
+
+
+def find_chrome(override: str | None = None) -> str:
+    if override:
+        if os.path.exists(override):
+            return override
+        print(f"❌ Chrome binary not found at --chrome={override}", file=sys.stderr)
+        sys.exit(1)
+    candidates = [
+        shutil.which("google-chrome"),
+        shutil.which("google-chrome-stable"),
+        shutil.which("chromium"),
+        shutil.which("chromium-browser"),
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        "/Applications/Chromium.app/Contents/MacOS/Chromium",
+    ]
+    for c in candidates:
+        if c and os.path.exists(c):
+            return c
+    print(
+        "❌ No Chrome/Chromium binary found. Install Chromium (Linux) or Google Chrome, "
+        "or pass --chrome /path/to/chrome.",
+        file=sys.stderr,
+    )
+    sys.exit(1)
+
+
+def try_generate_foreground_cutout(keyart_abs: str, work_dir: str, disable: bool) -> str | None:
+    if disable:
+        print("ℹ️  2.5D cutout disabled (--no-cutout). Using clean flat composite mode.")
+        return None
+    out_png = os.path.join(work_dir, "fg_cutout.png")
+    if platform.system() == "Darwin" and shutil.which("swift") and os.path.exists(SWIFT_CUTOUT_SCRIPT):
+        res = subprocess.run(
+            ["swift", SWIFT_CUTOUT_SCRIPT, keyart_abs, out_png],
+            capture_output=True,
+            text=True,
+        )
+        if res.returncode == 0 and os.path.exists(out_png):
+            print(f"✅ 2.5D cutout (macOS Vision): {out_png}")
+            return out_png
+        print(f"⚠️  macOS Vision cutout failed ({res.stderr.strip()}); falling back.", file=sys.stderr)
+
+    if shutil.which("rembg"):
+        res = subprocess.run(["rembg", "i", keyart_abs, out_png], capture_output=True, text=True)
+        if res.returncode == 0 and os.path.exists(out_png):
+            print(f"✅ 2.5D cutout (rembg): {out_png}")
+            return out_png
+    else:
+        try:
+            import rembg  # type: ignore
+
+            with open(keyart_abs, "rb") as f_in, open(out_png, "wb") as f_out:
+                f_out.write(rembg.remove(f_in.read()))
+            if os.path.exists(out_png):
+                print(f"✅ 2.5D cutout (python rembg): {out_png}")
+                return out_png
+        except Exception:
+            pass
+
+    print("⚠️  No foreground cutout engine available. Falling back cleanly to flat 4:5 composite.")
+    return None
+
+
+def load_game_and_items(game_slug: str, item_queries: list[str] | None, template: str):
+    if not os.path.exists(BRAND_MATRIX_PATH):
+        print(f"❌ HARD_FAIL: Missing {BRAND_MATRIX_PATH}", file=sys.stderr)
+        sys.exit(1)
+    with open(BRAND_MATRIX_PATH, "r", encoding="utf-8") as f:
+        matrix = json.load(f)
+
+    game = next((g for g in matrix.get("games", []) if g.get("slug") == game_slug), None)
+    if not game:
+        avail = ", ".join(g.get("slug", "?") for g in matrix.get("games", []))
+        print(f"❌ Game slug '{game_slug}' not found in brand_matrix.json. Available: {avail}", file=sys.stderr)
+        sys.exit(1)
+
+    denoms = game.get("denominations", [])
+    if not denoms:
+        print(f"❌ Game '{game_slug}' has no denominations.", file=sys.stderr)
+        sys.exit(1)
+
+    def match_item(query: str):
+        q = query.strip().lower()
+        exact = next(
+            (d for d in denoms if d.get("id", "").lower() == q or d.get("label", "").lower() == q),
+            None,
+        )
+        if exact:
+            return exact
+        partial = next((d for d in denoms if q in d.get("label", "").lower()), None)
+        if partial:
+            return partial
+        avail = ", ".join(d.get("label", "?") for d in denoms)
+        print(f"❌ Item '{query}' not found for '{game_slug}'. Available: {avail}", file=sys.stderr)
+        sys.exit(1)
+
+    if item_queries:
+        selected = [match_item(q) for q in item_queries]
+    elif template == "hero":
+        pass_item = next((d for d in denoms if "pass" in d.get("label", "").lower()), None)
+        selected = [pass_item or denoms[len(denoms) // 2]]
+    else:
+        selected = denoms[:] if len(denoms) <= 3 else [denoms[0], denoms[len(denoms) // 2], denoms[-1]]
+
+    if template == "hero":
+        selected = [selected[0]]
+    elif len(selected) != 3:
+        print(f"❌ --template 3tier requires exactly 3 items (got {len(selected)}).", file=sys.stderr)
+        sys.exit(1)
+
+    for s in selected:
+        if s.get("price_idr") is None:
+            print(f"❌ HARD_FAIL: Item '{s.get('label')}' has null price_idr.", file=sys.stderr)
+            sys.exit(1)
+
+    return game, selected
+
+
+def format_rb_value(amount_int: int) -> str:
+    whole = amount_int // 1000
+    rem_hundreds = (amount_int % 1000) // 100
+    rem_tens = amount_int % 100
+    if rem_tens != 0:
+        return f"{amount_int / 1000:.3f}".rstrip("0").rstrip(".")
+    if rem_hundreds == 0:
+        return str(whole)
+    return f"{whole}.{rem_hundreds}"
+
+
+def auto_digit_height(val_str: str, base_height: int) -> int:
+    eff_len = sum(0.45 if ch == "." else (0.72 if ch == "1" else 1.0) for ch in val_str)
+    if eff_len <= 2.6:
+        return base_height
+    if eff_len <= 3.3:
+        return int(base_height * 0.92)
+    if eff_len <= 3.9:
+        return int(base_height * 0.84)
+    return int(base_height * 0.72)
+
+
+def rb_price_sprites_html(amount_int: int, base_height: int) -> str:
+    val_str = format_rb_value(amount_int)
+    dh = auto_digit_height(val_str, base_height)
+    dot_size = int(dh * 0.66)
+    rb_size = max(20, int(dh * 0.36))
+    parts = []
+    for ch in val_str:
+        if ch.isdigit():
+            d_uri = require_asset(f"assets/numbers/{ch}.png")
+            parts.append(f'<img class="digit" src="{d_uri}" style="height:{dh}px;" alt="{ch}"/>')
+        elif ch == ".":
+            parts.append(f'<span class="dot-sep" style="font-size:{dot_size}px;">.</span>')
+    parts.append(f'<span class="rb-sup" style="font-size:{rb_size}px;">RB</span>')
+    return "".join(parts)
+
+
+def exact_rp(amount_int: int) -> str:
+    return "Rp" + f"{amount_int:,}".replace(",", ".")
+
+
+def short_item_label(label: str) -> str:
+    s = label.strip()
+    s = re.sub(r"\s*Weekly Diamond Pass\s*", "WEEKLY PASS", s, flags=re.IGNORECASE)
+    return s.upper()
+
+
+def split_headline(headline: str) -> str:
+    words = headline.strip().upper().split()
+    if len(words) <= 1:
+        return f'<span class="headline-accent">{headline.upper()}</span>'
+    return f'{words[0]} <span class="headline-accent">{" ".join(words[1:])}</span>'
+
+
+def game_logo_html(game: dict) -> str:
+    logo_uri = optional_asset(f"assets/games/{game['slug']}/logo.png")
+    if logo_uri:
+        cls = "game-logo-img"
+        if game["slug"] == "valorant":
+            cls = "game-logo-img game-logo-tall"
+        elif game["slug"] == "honor-of-kings":
+            cls = "game-logo-img game-logo-hok"
+        return f'<div class="game-logo-wrap"><img class="{cls}" src="{logo_uri}" alt="{game["name"]}"/></div>'
+    # Clean fallback only for games whose logo pack hasn't been fetched yet
+    icon_bolt_uri = require_asset("assets/brand/icons/icon_bolt.png")
+    return f'<div class="game-badge"><img src="{icon_bolt_uri}" alt=""/><span>{game["name"].upper()}</span></div>'
+
+
+def tier_item_uri(game_slug: str, idx_1based: int) -> str:
+    p = optional_asset(f"assets/games/{game_slug}/tier_{idx_1based}.png")
+    if p:
+        return p
+    # Fallback to brand icons if a non-priority game pack isn't built yet
+    fallbacks = {1: "assets/brand/icons/icon_diamond.png", 2: "assets/brand/icons/icon_diamond.png", 3: "assets/brand/icons/icon_crown.png"}
+    return require_asset(fallbacks.get(idx_1based, "assets/brand/icons/icon_diamond.png"))
+
+
+def build_common_css(font_uri: str, has_fg: bool, hero_offset_y: int = 0) -> str:
+    return f"""
+  @font-face {{
+    font-family: 'Audiowide';
+    src: url('{font_uri}') format('truetype');
+    font-weight: 400;
+  }}
+  * {{ margin: 0; padding: 0; box-sizing: border-box; }}
+  html, body {{
+    width: 1440px; height: 1800px; overflow: hidden;
+    background: #081226;
+    font-family: 'Audiowide', -apple-system, BlinkMacSystemFont, sans-serif;
+    color: #FDFDFD;
+  }}
+  .canvas {{
+    position: relative; width: 1440px; height: 1800px;
+    overflow: hidden; background: #081226;
+  }}
+  .keyart-bg {{
+    position: absolute; left: 50%; bottom: {-hero_offset_y}px;
+    width: 1440px; height: 1920px; transform: translateX(-50%);
+    object-fit: cover; object-position: center bottom; z-index: 1;
+  }}
+  /* Deeper atmospheric top scrim so frameless 3D items & prices pop like 9.png */
+  .top-scrim {{
+    position: absolute; top: 0; left: 0; right: 0; height: 1000px;
+    background: linear-gradient(180deg,
+      rgba(6, 15, 34, 0.94) 0%,
+      rgba(9, 24, 54, 0.80) 44%,
+      rgba(12, 30, 62, 0.36) 76%,
+      rgba(12, 24, 44, 0.00) 100%);
+    z-index: 2;
+  }}
+  /* Soft radial speed-lines / burst behind header like agency esports posters */
+  .radial-burst {{
+    position: absolute; top: 140px; left: 50%; transform: translateX(-50%);
+    width: 1380px; height: 760px;
+    background: radial-gradient(ellipse at center,
+      rgba(45, 155, 240, 0.24) 0%,
+      rgba(26, 74, 124, 0.08) 48%,
+      rgba(8, 18, 38, 0.00) 75%);
+    z-index: 2; pointer-events: none;
+  }}
+  .zone-header {{
+    position: absolute; top: 44px; left: 56px; right: 56px; height: 118px;
+    display: flex; align-items: center; justify-content: space-between; z-index: 12;
+  }}
+  .logo-wrap {{ filter: drop-shadow(0 6px 20px rgba(0, 190, 255, 0.38)); }}
+  .logo-wrap img {{ height: 104px; width: auto; }}
+  .game-logo-wrap {{
+    display: flex; align-items: center; justify-content: flex-end;
+    filter: drop-shadow(0 6px 20px rgba(0, 0, 0, 0.72));
+  }}
+  .game-logo-img {{ height: 82px; width: auto; max-width: 340px; object-fit: contain; }}
+  .game-logo-tall {{ height: 96px; }}
+  .game-logo-hok {{ height: 104px; }}
+  .game-badge {{
+    display: flex; align-items: center; gap: 14px; padding: 13px 28px;
+    background: linear-gradient(135deg, #FFD86A 0%, #F4B400 58%, #D88D00 100%);
+    color: #0B1528; font-size: 25px; letter-spacing: 2px;
+    clip-path: polygon(16px 0, 100% 0, calc(100% - 16px) 100%, 0 100%);
+    filter: drop-shadow(0 8px 20px rgba(244,180,0,0.45));
+  }}
+  .game-badge img {{ height: 34px; width: auto; }}
+
+  /* Frameless bold slanted esports headline (no confining box!) */
+  .zone-headline {{
+    position: absolute; top: 186px; left: 48px; right: 48px;
+    display: flex; flex-direction: column; align-items: center; z-index: 12;
+    gap: 10px;
+  }}
+  .headline-text {{
+    font-size: 74px; line-height: 1.04; letter-spacing: 2.5px;
+    text-align: center;
+    transform: skewX(-8deg);
+    background: linear-gradient(180deg, #FFFFFF 0%, #D9F4FF 62%, #7AD4FF 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 6px 24px rgba(0, 195, 255, 0.50)) drop-shadow(0 4px 10px rgba(0,0,0,0.75));
+  }}
+  .headline-accent {{
+    color: #FFD86A; -webkit-text-fill-color: #FFD86A;
+    filter: drop-shadow(0 0 18px rgba(244, 180, 0, 0.55));
+  }}
+  .headline-sub {{
+    font-size: 26px; letter-spacing: 2.5px; color: #E4F4FF;
+    text-shadow: 0 3px 12px rgba(0,0,0,0.75), 0 0 18px rgba(45,155,240,0.45);
+    opacity: 0.94;
+  }}
+
+  /* Numeric Sprite Lockup */
+  .digit {{
+    position: relative; z-index: 1; width: auto; margin: 0 -6.5px;
+    filter: drop-shadow(0 8px 18px rgba(0, 160, 255, 0.52)) drop-shadow(0 4px 8px rgba(0,0,0,0.68));
+  }}
+  .dot-sep {{
+    position: relative; z-index: 6;
+    color: #FFFFFF; -webkit-text-stroke: 2.5px #0A2E66;
+    font-family: 'Arial Black', 'Audiowide', sans-serif;
+    font-weight: 900; align-self: flex-end; line-height: 0.42;
+    margin: 0 3px 0 3px; padding-bottom: 10px;
+    text-shadow: 0 0 14px #00D4FF, 0 3px 8px rgba(0,0,0,0.85);
+    transform: skewX(-10deg);
+  }}
+  .rb-sup {{
+    position: relative; z-index: 7;
+    color: #FFD86A; margin-left: 5px; margin-top: 2px;
+    letter-spacing: 0.8px; line-height: 1;
+    padding: 4px 9px 3px;
+    background: linear-gradient(135deg, rgba(16, 36, 74, 0.94), rgba(8, 17, 36, 0.97));
+    border: 1.5px solid #F4B400; border-radius: 7px;
+    transform: skewX(-10deg);
+    text-shadow: 0 0 10px rgba(244, 180, 0, 0.72);
+    box-shadow: 0 6px 14px rgba(0, 0, 0, 0.55);
+  }}
+
+  /* 2.5D foreground character cutout */
+  .character-25d {{
+    position: absolute; left: 50%; bottom: {-hero_offset_y}px;
+    width: 1440px; height: 1920px; transform: translateX(-50%);
+    object-fit: cover; object-position: center bottom;
+    z-index: {"15" if has_fg else "-1"}; pointer-events: none;
+    filter: drop-shadow(0 -8px 24px rgba(0, 175, 255, 0.22));
+  }}
+  .bottom-scrim {{
+    position: absolute; bottom: 0; left: 0; right: 0; height: 340px;
+    background: linear-gradient(0deg,
+      rgba(6, 13, 28, 0.98) 0%,
+      rgba(8, 19, 42, 0.78) 54%,
+      rgba(12, 22, 40, 0.00) 100%);
+    z-index: 16;
+  }}
+  .zone-cta {{
+    position: absolute; bottom: 42px; left: 48px; right: 48px;
+    display: flex; flex-direction: column; align-items: center; gap: 12px; z-index: 20;
+  }}
+  .cta-pair {{
+    display: flex; align-items: center; justify-content: center; gap: 24px; width: 100%;
+  }}
+  .cta-gold {{
+    height: 126px; width: auto;
+    filter: drop-shadow(0 12px 28px rgba(244, 180, 0, 0.45));
+  }}
+  .domain-banner {{
+    height: 112px; width: auto;
+    filter: drop-shadow(0 12px 28px rgba(0, 150, 255, 0.42));
+  }}
+  .trust-strip {{
+    display: flex; align-items: center; gap: 24px; padding: 10px 30px;
+    background: rgba(8, 18, 40, 0.84);
+    border: 1.5px solid rgba(45, 155, 240, 0.58);
+    border-radius: 999px; font-size: 17.5px; letter-spacing: 1px;
+    color: #E6F6FF; backdrop-filter: blur(8px);
+  }}
+  .trust-dot {{ color: #F4B400; }}
+  .slashes-deco {{ height: 20px; width: auto; opacity: 0.92; }}
+"""
+
+
+def build_3tier_html(game, items, keyart_abs, fg_abs, headline, hero_offset_y: int = 0) -> str:
+    logo_uri = require_asset("assets/brand/akungame_logo_transparent.png")
+    font_uri = require_asset("assets/brand/fonts/Audiowide-Regular.ttf")
+    cta_gold_uri = require_asset("assets/cta/cta_gas_main_gold.png")
+    domain_gold_uri = require_asset("assets/cta/domain_banner_gold.png")
+    accent_slashes_uri = require_asset("assets/brand/icons/accent_slashes.png")
+
+    item_sizes = [196, 224, 244]  # Progressive visual scale!
+    price_bases = [82, 76, 80]
+
+    cols_html = []
+    for i, item in enumerate(items):
+        featured = i == 2
+        price = int(item["price_idr"])
+        img_uri = tier_item_uri(game["slug"], i + 1)
+        lbl = short_item_label(item["label"])
+        price_html = rb_price_sprites_html(price, price_bases[i])
+        aura_cls = "item-aura aura-gold" if featured else "item-aura aura-blue"
+        pill_cls = "tier-pill pill-gold" if featured else "tier-pill pill-blue"
+        cols_html.append(f"""
+    <div class="float-tier {'is-featured' if featured else ''}">
+      <div class="item-stage">
+        <div class="{aura_cls}"></div>
+        <img class="tier-item-img" src="{img_uri}" style="max-height:{item_sizes[i]}px;" alt="{lbl}"/>
+      </div>
+      <div class="{pill_cls}">{lbl}</div>
+      <div class="price-wrap">{price_html}</div>
+    </div>""")
+
+    fg_tag = f'<img class="character-25d" src="file://{os.path.abspath(fg_abs)}" alt="Hero Cutout"/>' if fg_abs else ""
+
+    return f"""<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8"/>
+<style>
+{build_common_css(font_uri, bool(fg_abs), hero_offset_y)}
+  /* FRAMELESS FLOATING 3-TIER SHOWCASE (NO HEAVY BOXES!) */
+  .tiers-stage {{
+    position: absolute; top: 368px; left: 48px; right: 48px;
+    display: grid; grid-template-columns: 1fr 1.08fr 1.12fr;
+    gap: 18px; align-items: end; z-index: 12;
+  }}
+  .float-tier {{
+    position: relative;
+    display: flex; flex-direction: column; align-items: center;
+    gap: 14px;
+  }}
+  .item-stage {{
+    position: relative; height: 256px; width: 100%;
+    display: flex; align-items: flex-end; justify-content: center;
+  }}
+  .item-aura {{
+    position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%);
+    width: 260px; height: 170px; border-radius: 50%;
+    filter: blur(28px); pointer-events: none; z-index: 1;
+  }}
+  .aura-blue {{
+    background: radial-gradient(circle, rgba(45, 175, 255, 0.58) 0%, rgba(27, 95, 168, 0.0) 70%);
+  }}
+  .aura-gold {{
+    width: 290px; height: 200px;
+    background: radial-gradient(circle, rgba(244, 180, 0, 0.52) 0%, rgba(45, 155, 240, 0.34) 48%, rgba(0,0,0,0) 75%);
+  }}
+  .tier-item-img {{
+    position: relative; z-index: 3; width: auto; max-width: 96%; object-fit: contain;
+    filter: drop-shadow(0 16px 26px rgba(0, 0, 0, 0.65));
+  }}
+  .is-featured .tier-item-img {{
+    filter: drop-shadow(0 18px 30px rgba(0, 0, 0, 0.72)) drop-shadow(0 0 18px rgba(244, 180, 0, 0.30));
+  }}
+  /* Crisp slanted label pill — brand blue / gold */
+  .tier-pill {{
+    position: relative; z-index: 4;
+    padding: 9px 28px 8px;
+    font-size: 21px; letter-spacing: 1.5px; white-space: nowrap;
+    clip-path: polygon(14px 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
+    transform: skewX(-4deg);
+  }}
+  .pill-blue {{
+    background: linear-gradient(90deg, #1659B8 0%, #2D9BF0 100%);
+    color: #FFFFFF;
+    box-shadow: 0 8px 22px rgba(45, 155, 240, 0.45);
+    filter: drop-shadow(0 6px 14px rgba(0,0,0,0.45));
+  }}
+  .pill-gold {{
+    background: linear-gradient(90deg, #F4B400 0%, #FFD86A 100%);
+    color: #0B1528;
+    filter: drop-shadow(0 6px 18px rgba(244, 180, 0, 0.50));
+  }}
+  .price-wrap {{
+    position: relative; z-index: 4;
+    display: flex; align-items: flex-start; justify-content: center;
+    line-height: 1; padding-top: 2px;
+  }}
+</style></head>
+<body><div class="canvas">
+  <img class="keyart-bg" src="file://{os.path.abspath(keyart_abs)}" alt="Key Art"/>
+  <div class="top-scrim"></div>
+  <div class="radial-burst"></div>
+  <div class="zone-header">
+    <div class="logo-wrap"><img src="{logo_uri}" alt="akungame.id"/></div>
+    {game_logo_html(game)}
+  </div>
+  <div class="zone-headline">
+    <div class="headline-text">{split_headline(headline)}</div>
+    <div class="headline-sub">HARGA EKSAK • CEPAT MASUK • SIAP MAIN</div>
+  </div>
+  <div class="tiers-stage">{"".join(cols_html)}</div>
+  {fg_tag}
+  <div class="bottom-scrim"></div>
+  <div class="zone-cta">
+    <div class="cta-pair">
+      <img class="cta-gold" src="{cta_gold_uri}" alt="Gas Main Sekarang"/>
+      <img class="domain-banner" src="{domain_gold_uri}" alt="akungame.id"/>
+    </div>
+    <div class="trust-strip">
+      <img class="slashes-deco" src="{accent_slashes_uri}" alt=""/>
+      <span>Cepat Masuk</span><span class="trust-dot">•</span>
+      <span>Pembayaran Mudah &amp; Aman</span><span class="trust-dot">•</span>
+      <span>06.00–00.00 WIB</span>
+      <img class="slashes-deco" src="{accent_slashes_uri}" alt=""/>
+    </div>
+  </div>
+</div></body></html>"""
+
+
+def build_hero_html(game, item, keyart_abs, fg_abs, headline, hero_offset_y: int = 0) -> str:
+    logo_uri = require_asset("assets/brand/akungame_logo_transparent.png")
+    font_uri = require_asset("assets/brand/fonts/Audiowide-Regular.ttf")
+    cta_gold_uri = require_asset("assets/cta/cta_gas_main_gold.png")
+    domain_gold_uri = require_asset("assets/cta/domain_banner_gold.png")
+    accent_slashes_uri = require_asset("assets/brand/icons/accent_slashes.png")
+
+    price = int(item["price_idr"])
+    price_html = rb_price_sprites_html(price, 146)
+    hero_img = tier_item_uri(game["slug"], 3)
+    lbl = item["label"].upper()
+    fg_tag = f'<img class="character-25d" src="file://{os.path.abspath(fg_abs)}" alt="Hero Cutout"/>' if fg_abs else ""
+
+    return f"""<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8"/>
+<style>
+{build_common_css(font_uri, bool(fg_abs), hero_offset_y)}
+  .hero-stage {{
+    position: absolute; top: 378px; left: 72px; right: 72px; height: 390px;
+    display: flex; align-items: center; justify-content: center; gap: 64px;
+    z-index: 12;
+  }}
+  .hero-item-col {{
+    position: relative; width: 420px; height: 360px;
+    display: flex; align-items: center; justify-content: center;
+  }}
+  .hero-aura {{
+    position: absolute; width: 390px; height: 320px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(244, 180, 0, 0.45) 0%, rgba(45, 155, 240, 0.36) 50%, rgba(0,0,0,0) 76%);
+    filter: blur(34px); z-index: 1;
+  }}
+  .hero-item-img {{
+    position: relative; z-index: 3; max-height: 340px; max-width: 100%; object-fit: contain;
+    filter: drop-shadow(0 24px 36px rgba(0,0,0,0.72));
+    transform: rotate(-4deg);
+  }}
+  .hero-info-col {{
+    display: flex; flex-direction: column; align-items: flex-start; gap: 18px;
+  }}
+  .spotlight-pill {{
+    padding: 10px 30px 9px;
+    background: linear-gradient(90deg, #F4B400 0%, #FFD86A 100%);
+    color: #0B1528; font-size: 24px; letter-spacing: 2px;
+    clip-path: polygon(16px 0, 100% 0, calc(100% - 16px) 100%, 0 100%);
+    filter: drop-shadow(0 8px 20px rgba(244,180,0,0.48));
+  }}
+  .hero-product-name {{
+    font-size: 42px; line-height: 1.15; letter-spacing: 1.5px; color: #FFFFFF;
+    max-width: 560px;
+    text-shadow: 0 4px 16px rgba(0,0,0,0.75), 0 0 24px rgba(45,155,240,0.42);
+  }}
+  .price-wrap {{
+    display: flex; align-items: flex-start; justify-content: flex-start;
+    line-height: 1; margin-top: 6px;
+  }}
+</style></head>
+<body><div class="canvas">
+  <img class="keyart-bg" src="file://{os.path.abspath(keyart_abs)}" alt="Key Art"/>
+  <div class="top-scrim"></div>
+  <div class="radial-burst"></div>
+  <div class="zone-header">
+    <div class="logo-wrap"><img src="{logo_uri}" alt="akungame.id"/></div>
+    {game_logo_html(game)}
+  </div>
+  <div class="zone-headline">
+    <div class="headline-text">{split_headline(headline)}</div>
+    <div class="headline-sub">HARGA EKSAK • CEPAT MASUK • SIAP MAIN</div>
+  </div>
+  <div class="hero-stage">
+    <div class="hero-item-col">
+      <div class="hero-aura"></div>
+      <img class="hero-item-img" src="{hero_img}" alt="{lbl}"/>
+    </div>
+    <div class="hero-info-col">
+      <div class="spotlight-pill">SPOTLIGHT OFFER</div>
+      <div class="hero-product-name">{lbl}</div>
+      <div class="price-wrap">{price_html}</div>
+    </div>
+  </div>
+  {fg_tag}
+  <div class="bottom-scrim"></div>
+  <div class="zone-cta">
+    <div class="cta-pair">
+      <img class="cta-gold" src="{cta_gold_uri}" alt="Gas Main Sekarang"/>
+      <img class="domain-banner" src="{domain_gold_uri}" alt="akungame.id"/>
+    </div>
+    <div class="trust-strip">
+      <img class="slashes-deco" src="{accent_slashes_uri}" alt=""/>
+      <span>Cepat Masuk</span><span class="trust-dot">•</span>
+      <span>Pembayaran Mudah &amp; Aman</span><span class="trust-dot">•</span>
+      <span>06.00–00.00 WIB</span>
+      <img class="slashes-deco" src="{accent_slashes_uri}" alt=""/>
+    </div>
+  </div>
+</div></body></html>"""
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Akunmu Game Frameless Hybrid Poster Compositor v3 (4:5, 1440x1800)")
+    parser.add_argument("--game", required=True, help="Game slug from brand_matrix.json")
+    parser.add_argument("--template", choices=["3tier", "hero"], default="3tier", help="Template layout variant")
+    parser.add_argument("--items", help="Comma-separated item labels/IDs (3 for 3tier, 1 for hero)")
+    parser.add_argument("--headline", default="GAS PUSH RANK!", help="Banner headline text")
+    parser.add_argument("--keyart", required=True, help="Clean text-free key art image path")
+    parser.add_argument("--foreground", help="Optional pre-cut transparent RGBA foreground PNG")
+    parser.add_argument("--no-cutout", action="store_true", help="Skip 2.5D cutout (Linux/CI fast fallback)")
+    parser.add_argument("--hero-offset-y", type=int, default=0, help="Push key art + 2.5D cutout down in px to guarantee headroom below prices")
+    parser.add_argument("--chrome", help="Override Chrome/Chromium executable path")
+    parser.add_argument("--out", required=True, help="Output PNG path")
+    args = parser.parse_args()
+
+    if not os.path.exists(args.keyart):
+        print(f"❌ Key art not found: {args.keyart}", file=sys.stderr)
+        sys.exit(1)
+
+    chrome_bin = find_chrome(args.chrome)
+    item_list = [x.strip() for x in args.items.split(",")] if args.items else None
+    game, items = load_game_and_items(args.game, item_list, args.template)
+
+    with tempfile.TemporaryDirectory(prefix="akungame_compose_") as tmp_dir:
+        if args.foreground:
+            if not os.path.exists(args.foreground):
+                print(f"❌ Foreground file not found: {args.foreground}", file=sys.stderr)
+                sys.exit(1)
+            fg_path = args.foreground
+        else:
+            fg_path = try_generate_foreground_cutout(os.path.abspath(args.keyart), tmp_dir, args.no_cutout)
+
+        html = (
+            build_hero_html(game, items[0], args.keyart, fg_path, args.headline, args.hero_offset_y)
+            if args.template == "hero"
+            else build_3tier_html(game, items, args.keyart, fg_path, args.headline, args.hero_offset_y)
+        )
+        html_path = os.path.join(tmp_dir, "poster.html")
+        with open(html_path, "w", encoding="utf-8") as f:
+            f.write(html)
+
+        abs_out = os.path.abspath(args.out)
+        os.makedirs(os.path.dirname(abs_out), exist_ok=True)
+        cmd = [
+            chrome_bin,
+            "--headless=new",
+            "--disable-gpu",
+            "--no-sandbox",
+            "--hide-scrollbars",
+            f"--screenshot={abs_out}",
+            "--window-size=1440,1800",
+            "--virtual-time-budget=3000",
+            f"file://{html_path}",
+        ]
+        res = subprocess.run(cmd, capture_output=True, text=True)
+        if res.returncode != 0 or not os.path.exists(abs_out):
+            print(f"❌ Chrome render failed: {res.stderr}", file=sys.stderr)
+            sys.exit(1)
+
+    mode = "2.5D cutout" if fg_path else "flat fallback"
+    summary = ", ".join(f"{x['label']}={format_rb_value(int(x['price_idr']))}^RB ({exact_rp(int(x['price_idr']))})" for x in items)
+    print(f"✅ Rendered v3 [{args.template} | {mode}] -> {abs_out}")
+    print(f"   Prices: {summary}")
+
+
+if __name__ == "__main__":
+    main()

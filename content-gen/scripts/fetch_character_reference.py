@@ -34,6 +34,7 @@ def search_wiki_files(game: str, query: str, limit: int = 5):
         "gsrlimit": limit,
         "prop": "imageinfo",
         "iiprop": "url|dimensions|mime",
+        "iiurlwidth": 1280,
         "format": "json",
     })
     req = urllib.request.Request(f"{api_url}?{params}", headers={"User-Agent": "Mozilla/5.0"})
@@ -43,16 +44,17 @@ def search_wiki_files(game: str, query: str, limit: int = 5):
     results = []
     for p in pages.values():
         ii = (p.get("imageinfo") or [{}])[0]
-        url = ii.get("url")
-        width = ii.get("width", 0)
-        height = ii.get("height", 0)
-        if url and width >= 400:
+        url = ii.get("thumburl") or ii.get("url")
+        width = ii.get("thumbwidth") or ii.get("width", 0)
+        height = ii.get("thumbheight") or ii.get("height", 0)
+        mime = ii.get("mime", "")
+        if url and mime.startswith("image/") and width >= 400:
             results.append({
                 "title": p["title"],
                 "url": url,
                 "width": width,
                 "height": height,
-                "mime": ii.get("mime", ""),
+                "mime": mime,
             })
     results.sort(key=lambda x: x["width"] * x["height"], reverse=True)
     return results

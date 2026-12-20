@@ -1,0 +1,1 @@
+../content-gen/scripts/compose_poster.py
