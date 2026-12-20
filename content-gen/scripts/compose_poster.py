@@ -435,34 +435,57 @@ def build_common_css(font_uri: str, has_fg: bool, hero_offset_y: int = 0, scrim_
     display: flex; flex-direction: column; align-items: center; gap: 12px; z-index: 20;
   }}
   .cta-pair {{
-    display: flex; align-items: center; justify-content: center; gap: 24px; width: 100%;
+    display: flex; align-items: center; justify-content: center; gap: 26px; width: 100%;
   }}
-  .cta-gold {{
-    height: 126px; width: auto;
-    filter: drop-shadow(0 12px 28px rgba(244, 180, 0, 0.45));
+  .cta-gold-btn {{
+    display: flex; align-items: center; justify-content: center; gap: 20px;
+    height: 112px; padding: 0 46px 0 38px;
+    background: linear-gradient(135deg, #FFE47A 0%, #F4B400 58%, #E59B00 100%);
+    border: 3px solid #FFF2B8;
+    clip-path: polygon(24px 0, 100% 0, calc(100% - 24px) 100%, 0 100%);
+    filter: drop-shadow(0 12px 28px rgba(244, 180, 0, 0.46));
+  }}
+  .cta-bolt-svg {{
+    width: 44px; height: 52px; flex-shrink: 0;
+  }}
+  .cta-gold-text {{
+    font-size: 32px; line-height: 1.04; letter-spacing: 1px;
+    color: #0B1528; text-align: left; transform: skewX(-6deg);
+    white-space: nowrap;
   }}
   .domain-banner {{
     height: 112px; width: auto;
     filter: drop-shadow(0 12px 28px rgba(0, 150, 255, 0.42));
   }}
-  .trust-strip {{
-    display: flex; align-items: center; gap: 24px; padding: 10px 30px;
-    background: rgba(8, 18, 40, 0.84);
-    border: 1.5px solid rgba(45, 155, 240, 0.58);
-    border-radius: 999px; font-size: 17.5px; letter-spacing: 1px;
-    color: #E6F6FF; backdrop-filter: blur(8px);
+  .trust-lite {{
+    font-size: 20px; letter-spacing: 1px; color: #DCEEFF; opacity: 0.94;
+    text-shadow: 0 3px 10px rgba(0,0,0,0.88);
+    padding-top: 2px;
   }}
-  .trust-dot {{ color: #F4B400; }}
-  .slashes-deco {{ height: 20px; width: auto; opacity: 0.92; }}
+  .trust-dot {{ color: #F4B400; margin: 0 10px; }}
 """
+
+
+def build_cta_lockup_html() -> str:
+    domain_gold_uri = require_asset("assets/cta/domain_banner_gold.png")
+    return f"""
+  <div class="zone-cta">
+    <div class="cta-pair">
+      <div class="cta-gold-btn">
+        <svg class="cta-bolt-svg" viewBox="0 0 24 28" fill="#0B1528" xmlns="http://www.w3.org/2000/svg">
+          <path d="M14.5 1L2 16h8.2L9 27l13-15h-8.3L14.5 1z"/>
+        </svg>
+        <div class="cta-gold-text">GAS MAIN<br/>SEKARANG!</div>
+      </div>
+      <img class="domain-banner" src="{domain_gold_uri}" alt="akungame.id"/>
+    </div>
+    <div class="trust-lite">Buka tiap hari 06.00–00.00 WIB<span class="trust-dot">•</span>Mudah &amp; Aman</div>
+  </div>"""
 
 
 def build_3tier_html(game, items, keyart_abs, fg_abs, headline, subheadline="Top up beres, tinggal gas.", hero_offset_y: int = 0, scrim_mode: str = "default") -> str:
     logo_uri = require_asset("assets/brand/akungame_logo_transparent.png")
     font_uri = require_asset("assets/brand/fonts/Audiowide-Regular.ttf")
-    cta_gold_uri = require_asset("assets/cta/cta_gas_main_gold.png")
-    domain_gold_uri = require_asset("assets/cta/domain_banner_gold.png")
-    accent_slashes_uri = require_asset("assets/brand/icons/accent_slashes.png")
 
     item_sizes = [196, 224, 244]  # Progressive visual scale!
     price_bases = [92, 88, 90]
@@ -566,28 +589,13 @@ def build_3tier_html(game, items, keyart_abs, fg_abs, headline, subheadline="Top
   <div class="tiers-stage">{"".join(cols_html)}</div>
   {fg_tag}
   <div class="bottom-scrim"></div>
-  <div class="zone-cta">
-    <div class="cta-pair">
-      <img class="cta-gold" src="{cta_gold_uri}" alt="Gas Main Sekarang"/>
-      <img class="domain-banner" src="{domain_gold_uri}" alt="akungame.id"/>
-    </div>
-    <div class="trust-strip">
-      <img class="slashes-deco" src="{accent_slashes_uri}" alt=""/>
-      <span>Cepat Masuk</span><span class="trust-dot">•</span>
-      <span>Pembayaran Mudah &amp; Aman</span><span class="trust-dot">•</span>
-      <span>06.00–00.00 WIB</span>
-      <img class="slashes-deco" src="{accent_slashes_uri}" alt=""/>
-    </div>
-  </div>
+  {build_cta_lockup_html()}
 </div></body></html>"""
 
 
 def build_hero_html(game, item, keyart_abs, fg_abs, headline, subheadline="Top up beres, tinggal gas.", hero_offset_y: int = 0, scrim_mode: str = "default") -> str:
     logo_uri = require_asset("assets/brand/akungame_logo_transparent.png")
     font_uri = require_asset("assets/brand/fonts/Audiowide-Regular.ttf")
-    cta_gold_uri = require_asset("assets/cta/cta_gas_main_gold.png")
-    domain_gold_uri = require_asset("assets/cta/domain_banner_gold.png")
-    accent_slashes_uri = require_asset("assets/brand/icons/accent_slashes.png")
 
     price = int(item["price_idr"])
     price_html = rb_price_sprites_html(price, 146)
@@ -663,19 +671,7 @@ def build_hero_html(game, item, keyart_abs, fg_abs, headline, subheadline="Top u
   </div>
   {fg_tag}
   <div class="bottom-scrim"></div>
-  <div class="zone-cta">
-    <div class="cta-pair">
-      <img class="cta-gold" src="{cta_gold_uri}" alt="Gas Main Sekarang"/>
-      <img class="domain-banner" src="{domain_gold_uri}" alt="akungame.id"/>
-    </div>
-    <div class="trust-strip">
-      <img class="slashes-deco" src="{accent_slashes_uri}" alt=""/>
-      <span>Cepat Masuk</span><span class="trust-dot">•</span>
-      <span>Pembayaran Mudah &amp; Aman</span><span class="trust-dot">•</span>
-      <span>06.00–00.00 WIB</span>
-      <img class="slashes-deco" src="{accent_slashes_uri}" alt=""/>
-    </div>
-  </div>
+  {build_cta_lockup_html()}
 </div></body></html>"""
 
 
