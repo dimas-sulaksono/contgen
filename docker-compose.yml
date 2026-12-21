@@ -1,0 +1,9 @@
+services:
+  contgen:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    working_dir: /workspace
+    volumes:
+      - .:/workspace
+    command: ["python3", "scripts/validate_system.py"]

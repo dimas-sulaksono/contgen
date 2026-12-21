@@ -13,9 +13,9 @@ Upgrades in v3:
 - Cross-platform optional 2.5D foreground cutout (macOS Vision -> rembg -> clean flat fallback)
 """
 import argparse
+import glob
 import json
 import os
-import platform
 import re
 import shutil
 import subprocess
@@ -25,7 +25,10 @@ import tempfile
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 SKILL_DIR = os.path.dirname(SCRIPT_DIR)
 BRAND_MATRIX_PATH = os.path.join(SKILL_DIR, "memory", "brand_matrix.json")
-SWIFT_CUTOUT_SCRIPT = os.path.join(SCRIPT_DIR, "cutout_foreground.swift")
+
+if SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, SCRIPT_DIR)
+from sync_catalog import sync_brand_matrix  # noqa: E402
 
 
 def require_asset(rel_from_skill: str) -> str:
@@ -51,6 +54,9 @@ def find_chrome(override: str | None = None) -> str:
             return override
         print(f"❌ Chrome binary not found at --chrome={override}", file=sys.stderr)
         sys.exit(1)
+    env_bin = os.environ.get("CHROME_BIN")
+    if env_bin and os.path.exists(env_bin):
+        return env_bin
     candidates = [
         shutil.which("google-chrome"),
         shutil.which("google-chrome-stable"),
@@ -59,51 +65,51 @@ def find_chrome(override: str | None = None) -> str:
         "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
         "/Applications/Chromium.app/Contents/MacOS/Chromium",
     ]
+    # Also check Playwright's pinned Chromium cache (used in Docker)
+    pw_globs = [
+        "/ms-playwright/chromium-*/chrome-linux/chrome",
+        os.path.expanduser("~/.cache/ms-playwright/chromium-*/chrome-linux/chrome"),
+    ]
+    for pat in pw_globs:
+        candidates.extend(sorted(glob.glob(pat), reverse=True))
     for c in candidates:
         if c and os.path.exists(c):
             return c
     print(
-        "❌ No Chrome/Chromium binary found. Install Chromium (Linux) or Google Chrome, "
-        "or pass --chrome /path/to/chrome.",
+        "❌ No Chrome/Chromium binary found. Use Docker (`docker compose run --rm contgen ...`), "
+        "install Chromium, or pass --chrome /path/to/chrome.",
         file=sys.stderr,
     )
     sys.exit(1)
 
 
-def try_generate_foreground_cutout(keyart_abs: str, work_dir: str, disable: bool) -> str | None:
+def resolve_foreground_cutout(keyart_abs: str, explicit_fg: str | None, disable: bool) -> str | None:
+    """
+    Deterministic cross-OS foreground resolution (NO OS-dependent runtime segmentation!):
+    1. If --no-cutout -> None
+    2. If --foreground <png> -> validate & use it
+    3. Auto-discover committed pre-cut sibling: <stem>_foreground.png
+       (e.g. mlbb_lesley_keyart.jpg -> mlbb_lesley_foreground.png)
+    4. Otherwise -> None (consistent flat 4:5 render across macOS, Linux, Windows, Docker)
+    """
     if disable:
-        print("ℹ️  2.5D cutout disabled (--no-cutout). Using clean flat composite mode.")
+        print("ℹ️  2.5D cutout disabled (--no-cutout).")
         return None
-    out_png = os.path.join(work_dir, "fg_cutout.png")
-    if platform.system() == "Darwin" and shutil.which("swift") and os.path.exists(SWIFT_CUTOUT_SCRIPT):
-        res = subprocess.run(
-            ["swift", SWIFT_CUTOUT_SCRIPT, keyart_abs, out_png],
-            capture_output=True,
-            text=True,
-        )
-        if res.returncode == 0 and os.path.exists(out_png):
-            print(f"✅ 2.5D cutout (macOS Vision): {out_png}")
-            return out_png
-        print(f"⚠️  macOS Vision cutout failed ({res.stderr.strip()}); falling back.", file=sys.stderr)
+    if explicit_fg:
+        if not os.path.exists(explicit_fg):
+            print(f"❌ Foreground file not found: {explicit_fg}", file=sys.stderr)
+            sys.exit(1)
+        return os.path.abspath(explicit_fg)
 
-    if shutil.which("rembg"):
-        res = subprocess.run(["rembg", "i", keyart_abs, out_png], capture_output=True, text=True)
-        if res.returncode == 0 and os.path.exists(out_png):
-            print(f"✅ 2.5D cutout (rembg): {out_png}")
-            return out_png
-    else:
-        try:
-            import rembg  # type: ignore
-
-            with open(keyart_abs, "rb") as f_in, open(out_png, "wb") as f_out:
-                f_out.write(rembg.remove(f_in.read()))
-            if os.path.exists(out_png):
-                print(f"✅ 2.5D cutout (python rembg): {out_png}")
-                return out_png
-        except Exception:
-            pass
-
-    print("⚠️  No foreground cutout engine available. Falling back cleanly to flat 4:5 composite.")
+    stem, _ = os.path.splitext(keyart_abs)
+    candidates = [f"{stem}_foreground.png"]
+    if stem.endswith("_keyart"):
+        candidates.append(f"{stem[:-7]}_foreground.png")
+    for cand in candidates:
+        if os.path.exists(cand):
+            print(f"✅ Using committed pre-cut 2.5D foreground: {cand}")
+            return cand
+    print("ℹ️  No pre-cut *_foreground.png found; rendering clean flat 4:5 composite (cross-OS consistent).")
     return None
 
 
@@ -218,9 +224,16 @@ def rb_price_sprites_html(amount_int: int, base_height: int) -> str:
             f'<img class="digit-mini" src="{require_asset(f"assets/numbers/{ch}.png")}" style="height:{dec_h}px;" alt="{ch}"/>'
             for ch in dec_str if ch.isdigit()
         )
+        dot_svg_sz = max(9, int(dec_h * 0.28))
+        dot_svg = (
+            f'<svg class="dot-svg" width="{dot_svg_sz}" height="{dot_svg_sz}" viewBox="0 0 12 12" '
+            f'xmlns="http://www.w3.org/2000/svg" aria-hidden="true">'
+            f'<circle cx="6" cy="6" r="4.6" fill="#FFFFFF" stroke="#0A2E66" stroke-width="2"/>'
+            f'</svg>'
+        )
         stack_html = (
             f'<div class="us-stack">'
-            f'<span class="us-dec-row"><span class="dot-mini" style="font-size:{dot_sz}px;">.</span>{dec_digits}</span>'
+            f'<span class="us-dec-row">{dot_svg}{dec_digits}</span>'
             f'<span class="us-unit" style="font-size:{rb_sz}px;">RB</span>'
             f'</div>'
         )
@@ -393,13 +406,10 @@ def build_common_css(font_uri: str, has_fg: bool, hero_offset_y: int = 0, scrim_
   .us-dec-row {{
     display: flex; align-items: flex-end; line-height: 1;
   }}
-  .dot-mini {{
-    color: #FFFFFF; -webkit-text-stroke: 1.8px #0A2E66;
-    font-family: 'Arial Black', 'Audiowide', sans-serif;
-    font-weight: 900; line-height: 0.40;
-    margin: 0 1px 0 0; padding-bottom: 4px;
-    text-shadow: 0 0 10px #00D4FF, 0 2px 6px rgba(0,0,0,0.85);
-    transform: skewX(-10deg);
+  .dot-svg {{
+    flex-shrink: 0; align-self: flex-end;
+    margin: 0 2px 3px 0;
+    filter: drop-shadow(0 0 6px #00D4FF) drop-shadow(0 2px 4px rgba(0,0,0,0.85));
   }}
   .us-unit {{
     color: #FFD86A; letter-spacing: 0.8px; line-height: 1;
@@ -699,18 +709,19 @@ def main():
         print(f"❌ Key art not found: {args.keyart}", file=sys.stderr)
         sys.exit(1)
 
+    # MANDATORY live catalog sync for the target game (fails loudly if offline / API error!)
+    try:
+        sync_brand_matrix(BRAND_MATRIX_PATH, only_slug=args.game)
+    except Exception as exc:
+        print(f"❌ MANDATORY SYNC FAILED (render aborted to prevent stale pricing): {exc}", file=sys.stderr)
+        sys.exit(1)
+
     chrome_bin = find_chrome(args.chrome)
     item_list = [x.strip() for x in args.items.split(",")] if args.items else None
     game, items = load_game_and_items(args.game, item_list, args.template)
 
     with tempfile.TemporaryDirectory(prefix="akungame_compose_") as tmp_dir:
-        if args.foreground:
-            if not os.path.exists(args.foreground):
-                print(f"❌ Foreground file not found: {args.foreground}", file=sys.stderr)
-                sys.exit(1)
-            fg_path = args.foreground
-        else:
-            fg_path = try_generate_foreground_cutout(os.path.abspath(args.keyart), tmp_dir, args.no_cutout)
+        fg_path = resolve_foreground_cutout(os.path.abspath(args.keyart), args.foreground, args.no_cutout)
 
         html = (
             build_hero_html(game, items[0], args.keyart, fg_path, args.headline, args.subheadline, args.hero_offset_y, args.scrim_mode)
@@ -728,6 +739,10 @@ def main():
             "--headless=new",
             "--disable-gpu",
             "--no-sandbox",
+            "--disable-dev-shm-usage",
+            "--force-device-scale-factor=1",
+            "--disable-lcd-text",
+            "--disable-font-subpixel-positioning",
             "--hide-scrollbars",
             f"--screenshot={abs_out}",
             "--window-size=1440,1800",

@@ -26,13 +26,13 @@ python3 scripts/compose_poster.py \
 ### Caption Instagram (Active Collab Hook)
 
 - **Hook (83 karakter):**
-  > `Collab Honor of Kings x Legend of Hei lagi live! Top up mulai Rp7.900, tinggal gas!`
+  > `Collab Honor of Kings x Legend of Hei lagi live! Top up mulai Rp8.200, tinggal gas!`
 - **Body:**
   > Mumpung event masih jalan sampai 15 Januari 2027, isi Tokens dengan harga asli tanpa drama:
   >
-  > - 23 Tokens: Rp7.900
-  > - 80 Tokens: Rp16.200
-  > - 240 Tokens: Rp47.300
+  > - 23 Tokens: Rp8.200
+  > - 80 Tokens: Rp16.800
+  > - 240 Tokens: Rp48.800
   >
   > Pembayaran mudah & transaksi aman. Admin siap bantu kalau ada kendala (06.00–00.00 WIB).
 - **CTA:**
@@ -44,7 +44,7 @@ python3 scripts/compose_poster.py \
 
 | Kriteria | Skor | Catatan Jujur |
 | --- | :---: | --- |
-| 1. Faktual (harga + event) | 5.0 | `7.9^RB` (`Rp7.900`), `16.2^RB` (`Rp16.200`), `47.3^RB` (`Rp47.300`) eksak dari `brand_matrix.json`; event aktif 16 Des 2026 – 15 Jan 2027. |
+| 1. Faktual (harga + event) | 5.0 | `8.2 [RB]` (`Rp8.200`), `16.8 [RB]` (`Rp16.800`), `48.8 [RB]` (`Rp48.800`) disinkron live dari `api.akunmu.net` (21 Des 2026); event aktif 16 Des 2026 – 15 Jan 2027. |
 | 2. Brand Fit | 5.0 | Logo emas resmi `HONOR OF KINGS` + `AG akungame.id`, palet biru–cyan–putih–emas dari Xuance & Zhang Liang + koin jade-emas 100% harmonis. |
 | 3. Daya Tarik Visual & Depth | 4.9 | Komposisi 3-layer luar biasa (siluet roh kucing raksasa + kuil kabut timur + aksi rantai sabit Xuance & buku sihir Liang + asap/petals foreground). Catatan jujur minor: mata emas siluet kucing di belakang tertutup sebagian oleh baris `Top up beres, tinggal gas.` (telinga & siluet kepala tetap jelas membingkai headline). |
 | 4. Copywriting & Voice | 5.0 | Subheadline modern `"Top up beres, tinggal gas."` + hook game-first `83` karakter, bebas slogan kaku 90-an. |

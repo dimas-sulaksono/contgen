@@ -29,11 +29,11 @@ python3 scripts/compose_poster.py \
 ### Caption Instagram
 
 - **Hook (81 karakter):**
-  > `Top up Valorant VP mulai Rp108.000! Siap upgrade arsenal sebelum match malam ini?`
+  > `Top up Valorant VP mulai Rp108.800! Siap upgrade arsenal sebelum match malam ini?`
 - **Body:**
   > Rotasi store keburu ganti kalau VP masih kurang. Cek harga asli tanpa drama:
   >
-  > - 1.000 VP: Rp108.000
+  > - 1.000 VP: Rp108.800
   > - 1.475 VP: Rp162.000
   > - 2.000 VP: Rp215.700
   >
@@ -47,7 +47,7 @@ python3 scripts/compose_poster.py \
 
 | Kriteria | `Jett × Omen` | `Jett × Sova` | Catatan Jujur |
 | --- | :---: | :---: | --- |
-| 1. Faktual (harga eksak) | 5.0 | 5.0 | `108 [RB]`, `162 [RB]`, `215 [.7/RB]` sesuai `brand_matrix.json`. |
+| 1. Faktual (harga eksak) | 5.0 | 5.0 | `108 [.8/RB]`, `162 [RB]`, `215 [.7/RB]` disinkron live dari `api.akunmu.net` (21 Des 2026). |
 | 2. Brand Fit | 5.0 | 5.0 | Logo merah resmi `VALORANT`, emblem VP autentik, Panel D, CTA emas tanpa `>>`. |
 | 3. Daya Tarik Visual & Depth | **4.9** | 4.1 | `Jett × Omen` jauh lebih hidup (siluet Dark Cover raksasa + clash pisau vs shadow rift). `Jett × Sova` sangat tajam tapi statis karena memakai pose menu asli. |
 | 4. Copywriting | 4.9 | 4.9 | Hook `81` char game-first + subheadline modern `"Top up beres, tinggal gas."`. |

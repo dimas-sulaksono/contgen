@@ -118,9 +118,13 @@ def main():
     success &= check_file(os.path.join(SKILL_DIR, "memory", "winning_patterns.md"), "Winning Patterns Doc")
     success &= check_jsonl(os.path.join(SKILL_DIR, "memory", "lessons_learned.jsonl"), "Reflexion Loop Memory")
 
-    # 6. Check Official Compositor Scripts
+    # 6. Check Official Compositor, Live Sync & Cross-OS Reproducibility Files
     success &= check_file(os.path.join(SKILL_DIR, "scripts", "compose_poster.py"), "Official Hybrid Poster Compositor")
+    success &= check_file(os.path.join(SKILL_DIR, "scripts", "sync_catalog.py"), "Live Catalog Sync Script")
     success &= check_file(os.path.join(SKILL_DIR, "scripts", "cutout_foreground.swift"), "Optional macOS Vision Cutout Helper")
+    success &= check_file(os.path.join(BASE_DIR, "Dockerfile"), "Deterministic Render Dockerfile")
+    success &= check_file(os.path.join(BASE_DIR, "docker-compose.yml"), "Docker Compose Runner")
+    success &= check_file(os.path.join(SKILL_DIR, "assets", "keyarts", "mlbb_lesley_foreground.png"), "Pre-cut MLBB 2.5D Foreground PNG")
 
     # 7. Check Mandatory Brand Assets (Anti-Hallucination Guard)
     mandatory_brand_assets = [

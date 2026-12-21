@@ -1,0 +1,7 @@
+.git
+.scratch
+__pycache__
+*/__pycache__
+.DS_Store
+*/.DS_Store
+content-gen/assets/akunmu/*.zip
