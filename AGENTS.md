@@ -1,52 +1,65 @@
-# Agent Instructions: Social Commerce Content Engine
+# AGENTS.md — Single Source of Truth (AI Agent Instructions)
 
-Repositori ini berisi framework multi-agent dan skill terstandarisasi `content-gen` untuk memproduksi konten social commerce game (Image Generation Prompt In-Game HUD + Caption konversi tinggi + QA Report).
+Instruksi operasional **tunggal** untuk semua AI Agent di repositori `contgen` (**Antigravity IDE, Claude Code, Cursor, Windsurf, VS Code Copilot, Codex, Hermes, OpenClaw**).
 
-Dokumen ini adalah instruksi operasional untuk AI Agent apa pun (**Antigravity IDE, Claude Code, Cursor, VS Code Copilot, Muse, Codex, Open Code, Hermes Agent, OpenClaw**).
-
----
-
-## 1. Referensi Utama
-
-- **Meta-Prompt Orkestrasi:** [`./META_PROMPT.md`](./META_PROMPT.md)
-- **Definisi Skill Utama:** [`./content-gen/SKILL.md`](./content-gen/SKILL.md)
-- **Kontrak I/O OpenSpec:** [`./content-gen/openspec.yaml`](./content-gen/openspec.yaml)
-- **Daftar Persona:** `.agents/personas/*.md`
-  - [`@LeadArchitect`](.agents/personas/lead-architect.md): Arsitektur, schema, pre-flight check, dan brand config.
-  - [`@CompetitiveAnalyst`](.agents/personas/competitive-analyst.md): Ekstraksi katalog harga & bedah kompetitor berbukti.
-  - [`@CreativeDirector`](.agents/personas/creative-director.md): Pembuat Image Prompt N1–N6 dan copywriting Hook-Body-CTA.
-  - [`@QACritic`](.agents/personas/qa-critic.md): Reviewer independen 6 kriteria (hak veto).
-  - [`@SkillEngineer`](.agents/personas/skill-engineer.md): Packaging portabel lintas-harness & Reflexion Loop.
+> `CLAUDE.md` dan `.cursorrules` sengaja hanya berupa pointer 3 baris ke file ini. **Jangan menyalin ulang aturan ke sana** agar tidak terjadi drift.
 
 ---
 
-## 2. Aturan Eksekusi Persona
+## 1. Peta Dokumen Resmi (SSOT)
 
-1. **Peralihan Persona:** Saat menjalankan tugas, tulis header:
-
-   ```markdown
-   ### [Persona] <Nama Langkah>
-   ```
-
-2. **Satu Persona Aktif:** Eksekusi tugas sesuai *Tanggung Jawab* dan *Aturan* persona tersebut.
-3. **Pemisahan Evaluasi:** `@QACritic` **dilarang menilai** konten yang ia buat sendiri. `@CreativeDirector` membuat draft konten, lalu diserahkan ke `@QACritic`.
-4. **Hak Veto QA:** Konten hanya dianggap siap jika rata-rata skor QA `>= 4.0` dan tidak ada kriteria `< 3`. Jika gagal, lakukan iterasi perbaikan maksimal 3 kali.
+- **Panduan Manusia & Perintah Lengkap:** [`README.md`](./README.md)
+- **Arsitektur Teknis & Hasil Uji Docker:** [`content-gen/docs/architecture.md`](./content-gen/docs/architecture.md)
+- **Data Katalog Live:** [`content-gen/memory/brand_matrix.json`](./content-gen/memory/brand_matrix.json)
+- **Aturan Koreksi Permanen (Reflexion Loop):** [`content-gen/memory/lessons_learned.jsonl`](./content-gen/memory/lessons_learned.jsonl)
+- **Konfigurasi Brand Resmi:** [`content-gen/config/target_brand.yaml`](./content-gen/config/target_brand.yaml)
+- **Orkestrasi Kreatif (Opsional / Mode Riset):** [`META_PROMPT.md`](./META_PROMPT.md), [`content-gen/SKILL.md`](./content-gen/SKILL.md), `.agents/personas/*.md`
 
 ---
 
-## 3. Aturan Data & Integritas Faktual
+## 2. Pre-Flight Wajib (Setiap Sesi)
 
-- **Dilarang Mengarang Harga/Stok:** Seluruh angka harga IDR dan nominal item wajib berasal dari `./content-gen/memory/brand_matrix.json` yang memiliki `source_url` dan `fetched_at`.
-- **Aset Karakter Game Asli:** Jangan gunakan *text-to-image* murni untuk karakter berlisensi (MLBB, Free Fire, HOK, Valorant). Gunakan splash art resmi di `./content-gen/assets/references/` atau unduh via `scripts/fetch_character_reference.py`.
-- **Etika Kompetitor:** Jangan bypass login, jangan scraping massal, dan **dilarang menyalin verbatim** logo, maskot, atau copywriting kompetitor. Ambil hanya pola strukturalnya.
+1. Baca `content-gen/memory/lessons_learned.jsonl` dan terapkan semua entri `"status": "active"`.
+2. Tampilkan aturan aktif yang relevan pada blok `PRE-FLIGHT` sebelum membuat/mengubah konten.
+3. Jalankan `python3 scripts/validate_system.py` jika mengubah aset, skrip, atau aturan.
 
 ---
 
-## 4. Reflexion Loop (Self-Learning)
+## 3. Aturan Keras Produksi Poster (Track A — Deterministik)
 
-Sebelum membuat konten apa pun, agen wajib melakukan **Pre-Flight Check**:
+- **Wajib lewat compositor resmi:** Gunakan `python3 scripts/compose_poster.py` (atau `python3 scripts/render_wizard.py` untuk mode interaktif), idealnya lewat `docker compose run --rm contgen ...` agar lintas-OS identik (`headless_shell`, `1440×1800`).
+- **Harga selalu live (default):** `compose_poster.py` otomatis memanggil `sync_catalog.py` (`only_slug=<game>`) ke `https://api.akunmu.net/api/v1` dan **gagal keras (`exit 1`)** bila offline/error.
+- **Failover darurat (opt-in saja):**
+  - `--offline-snapshot` (pakai snapshot lokal terakhir; tampilkan umur per-game `>24h STALE`).
+  - `--manual-prices "p1,p2,p3"` (**saling eksklusif** dengan `--offline-snapshot` dan **`--override-reason` WAJIB non-kosong**).
+  - Keduanya **tidak pernah mengubah `brand_matrix.json`** dan menulis audit sidecar `<out>.override.json` (`verified_live: false`).
+- **Aset wajib & format baku:** Jangan mengganti/mengarang logo (`assets/brand/`), CTA (`assets/cta/cta_gas_main_gold.png` tanpa `>>`), sprite angka (`assets/numbers/0..9.png`), logo/item 3D (`assets/games/<slug>/`), atau format harga **Panel D (`RB`)** tanpa micro-label `"Eksak: Rp..."` di kartu.
+- **Linux headless rule:** Gunakan Playwright `headless_shell` (sudah diprioritaskan di `compose_poster.py`), bukan full `chrome --headless=new` yang memotong 87px bawah/trust-strip.
 
-1. Baca `./content-gen/memory/lessons_learned.jsonl`.
-2. Terapkan semua entri dengan `"status": "active"`.
-3. Tampilkan aturan aktif yang diterapkan pada blok output `PRE-FLIGHT`.
-4. Jika user memberikan revisi, catat akar masalah ke `lessons_learned.jsonl` (*append-only*).
+---
+
+## 4. Aturan Kreatif, Caption & QA (Track B)
+
+- **Event-Freshness & Karakter Resmi:** Cek tanggal event aktif hari ini sebelum memilih tema/collab. Dilarang *text-to-image* murni untuk karakter game berlisensi — wajib gunakan referensi resmi di `content-gen/assets/references/` (atau `scripts/fetch_character_reference.py`).
+- **Integritas Factual Caption:** Dilarang mengarang harga, diskon, stok, atau rincian metode pembayaran yang tidak ada di `target_brand.yaml` / `brand_matrix.json`. Cantumkan harga **Rp eksak** di caption.
+- **Etika Kompetitor:** Dilarang bypass login, scraping massal, atau menyalin verbatim logo/maskot/copywriting kompetitor.
+- **QA & Peralihan Persona (bila mode multi-persona dipakai):** Prefix langkah dengan `### [Persona] <Nama>`. `@QACritic` dilarang menilai draft buatannya sendiri; syarat lulus rata-rata `>= 4.0` dan tidak ada kriteria `< 3` (maksimal 3 iterasi).
+
+---
+
+## 5. Perintah Inti
+
+```bash
+python3 scripts/validate_system.py          # Pre-flight quality gate
+python3 scripts/sync_catalog.py             # Sync harga live semua game
+python3 scripts/render_wizard.py            # Wizard interaktif 1-perintah (+ auto caption)
+python3 scripts/generate_caption.py --help  # Caption template $0 / opsi --mode llm
+python3 scripts/check_caption.py --help     # Validator aturan & harga eksak caption
+docker compose run --rm contgen python3 scripts/compose_poster.py --help
+```
+
+---
+
+## 6. Reflexion Loop (Append-Only)
+
+Saat user memberi koreksi/revisi: ekstrak akar masalah (`visual | tone | factual | format | other`) dan **append** 1 baris JSON ke `content-gen/memory/lessons_learned.jsonl` (jangan hapus baris lama; ubah `"status"` baris yang tergantikan menjadi `"superseded"`).
