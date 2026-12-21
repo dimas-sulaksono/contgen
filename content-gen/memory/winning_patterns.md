@@ -5,7 +5,7 @@
 ---
 
 ## WP-01: 3-Tier Pricing Showcase pada Kanvas Vertikal 4:5 (Skor QA: 4.8/5.0)
-- **Digunakan pada:** [`samples/mobile-legends_5-diamond.md`](../samples/mobile-legends_5-diamond.md), [`samples/free-fire_10-diamond.md`](../samples/free-fire_10-diamond.md)
+- **Digunakan pada:** [`samples/archive/mobile-legends_5-diamond.md`](../samples/archive/mobile-legends_5-diamond.md), [`samples/archive/free-fire_10-diamond.md`](../samples/archive/free-fire_10-diamond.md)
 - **Struktur Visual:**
   1. **Zona 1 (Atas 10%):** Logo `Akunmu Game` di kiri atas + Badge nama game di kanan atas.
   2. **Zona 2 (Tengah-Atas 35%):** Headline kapital bertema momen (`"SIAP PUSH RANK & GACHA SKIN BARU?"`) + **3 Kartu Glassmorphic Sejajar** (`#181D27` 80% opacity, border `#2D9BF0`) yang menampilkan 3 tingkatan harga (*Entry*, *Mid*, *Weekly Pass/Sultan*) lengkap dengan ikon 3D currency melayang di atas tiap kartu.
@@ -21,7 +21,7 @@
 ---
 
 ## WP-03: In-Game Native UI + 2.5D Depth Layering & Reference-Guided Character (Skor QA: 5.0/5.0)
-- **Digunakan pada:** [`samples/mlbb_weekly_diamond_pass.md`](../samples/mlbb_weekly_diamond_pass.md), [`samples/honor-of-kings_80-tokens.md`](../samples/honor-of-kings_80-tokens.md), [`samples/dragon-nest_cash-pack.md`](../samples/dragon-nest_cash-pack.md)
+- **Digunakan pada:** [`samples/mlbb_weekly_diamond_pass.md`](../samples/mlbb_weekly_diamond_pass.md), [`samples/archive/honor-of-kings_80-tokens.md`](../samples/archive/honor-of-kings_80-tokens.md), [`samples/archive/dragon-nest_cash-pack.md`](../samples/archive/dragon-nest_cash-pack.md)
 - **Struktur Visual:**
   1. **Grounding Karakter Asli:** Wajib menyertakan maksimal 3 file aset referensi resmi di `assets/references/` melalui parameter `MediaPaths` (bukan text-to-image murni).
   2. **Chamfered 45° Glassmorphic HUD:** Panel promosi berbentuk modul HUD sci-fi/fantasi semi-transparan dengan pinggiran neon cyan tipis dan mesh hologram.
