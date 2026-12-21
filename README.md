@@ -80,7 +80,29 @@ docker compose run --rm contgen python3 scripts/render_wizard.py
 
 Wizard memandu langkah demi langkah: mode harga (`live` default / `offline` / `manual`), pilih 1 game, pilih template (`3tier` / `hero`), pilih produk dari katalog, headline/subheadline, key art, mode scrim, `hero-offset-y`, dan path output PNG.
 
-#### B. Cek Harga Live Semua Game (Tanpa Render Poster)
+#### B. Buat & Validasi Caption IG (Default `$0` Template / Opsional LLM)
+
+```bash
+# Default A — Template gaming $0 (otomatis sync live + validasi)
+python3 scripts/generate_caption.py \
+  --game honor-of-kings --items "23 Tokens,80 Tokens,240 Tokens" \
+  --variant 0 --out .scratch/hok.caption.txt
+
+# Opsi B — LLM murah OpenAI-compatible (DeepSeek / OpenAI / Gemini OpenAI-compat)
+LLM_BASE_URL=https://api.deepseek.com/v1 \
+LLM_API_KEY=sk-xxxx \
+LLM_MODEL=deepseek-chat \
+python3 scripts/generate_caption.py \
+  --game honor-of-kings --items "23 Tokens,80 Tokens,240 Tokens" \
+  --mode llm --out .scratch/hok_llm.caption.txt
+
+# Validasi manual file caption mana pun (hard fail exit 1 bila melanggar)
+python3 scripts/check_caption.py \
+  --file .scratch/hok.caption.txt \
+  --game honor-of-kings --items "23 Tokens,80 Tokens,240 Tokens"
+```
+
+#### C. Cek Harga Live Semua Game (Tanpa Render Poster)
 
 ```bash
 python3 scripts/sync_catalog.py
@@ -217,7 +239,9 @@ contgen/
 ├── AGENTS.md / CLAUDE.md / .cursorrules
 ├── scripts/                          # Wrapper Python lintas-OS (Windows-safe, tanpa symlink)
 │   ├── compose_poster.py             # Render poster 4:5 (default sync live; failover opsional)
-│   ├── render_wizard.py              # Wizard interaktif 1-perintah untuk admin/dev/owner
+│   ├── render_wizard.py              # Wizard interaktif 1-perintah (+ opsi auto caption)
+│   ├── generate_caption.py           # Caption IG (Default A template $0 + Opsi B LLM)
+│   ├── check_caption.py              # Satpam / validator harga & aturan caption
 │   ├── sync_catalog.py               # Tarik & validasi katalog live api.akunmu.net
 │   ├── fetch_character_reference.py  # Ambil referensi splash art MediaWiki
 │   ├── validate_system.py            # Pre-flight quality gate

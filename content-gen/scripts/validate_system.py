@@ -122,6 +122,8 @@ def main():
     success &= check_file(os.path.join(SKILL_DIR, "scripts", "compose_poster.py"), "Official Hybrid Poster Compositor")
     success &= check_file(os.path.join(SKILL_DIR, "scripts", "sync_catalog.py"), "Live Catalog Sync Script")
     success &= check_file(os.path.join(SKILL_DIR, "scripts", "render_wizard.py"), "Interactive Render Wizard")
+    success &= check_file(os.path.join(SKILL_DIR, "scripts", "generate_caption.py"), "IG Caption Generator (Template + Optional LLM)")
+    success &= check_file(os.path.join(SKILL_DIR, "scripts", "check_caption.py"), "IG Caption Quality Gate Validator")
     success &= check_file(os.path.join(SKILL_DIR, "scripts", "cutout_foreground.swift"), "Optional macOS Vision Cutout Helper")
     success &= check_file(os.path.join(BASE_DIR, "Dockerfile"), "Deterministic Render Dockerfile")
     success &= check_file(os.path.join(BASE_DIR, "docker-compose.yml"), "Docker Compose Runner")

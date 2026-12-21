@@ -46,7 +46,7 @@
       "game_name": "Honor Of Kings",
       "game_slug": "honor-of-kings",
       "source_url": "https://akungame.id/topup/honor-of-kings",
-      "fetched_at": "2026-12-21T11:43:26+07:00",
+      "fetched_at": "2026-12-21T12:23:53+07:00",
       "data_quality": "verified",
       "sold_count": 0
     },
@@ -266,7 +266,7 @@
       "image_url": "https://api.akunmu.net/storage/topup-games/image/image-NQQV-778436.jpg",
       "starting_price_idr": 8200,
       "source_url": "https://akungame.id/topup/honor-of-kings",
-      "fetched_at": "2026-12-21T11:43:26+07:00",
+      "fetched_at": "2026-12-21T12:23:53+07:00",
       "data_quality": "verified",
       "needs_zone_id": false,
       "denominations": [

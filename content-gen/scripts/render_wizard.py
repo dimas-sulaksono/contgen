@@ -159,7 +159,30 @@ def main():
 
     print("\n🚀 Menjalankan render...")
     res = subprocess.run(cmd, cwd=ROOT)
-    sys.exit(res.returncode)
+    if res.returncode != 0:
+        sys.exit(res.returncode)
+
+    cap_ans = input("\nBuat & validasi caption IG otomatis (template $0)? [Y/n]: ").strip().lower()
+    if cap_ans not in ("n", "no", "tidak"):
+        stem, _ = os.path.splitext(out_path)
+        cap_out = f"{stem}.caption.txt"
+        cap_cmd = [
+            sys.executable,
+            os.path.join(SCRIPT_DIR, "generate_caption.py"),
+            "--game", slug,
+            "--items", ",".join(item_names),
+            "--mode", "template",
+            "--out", cap_out,
+        ]
+        # Avoid double-hitting live API right after poster render synced the game
+        if price_mode == "manual":
+            cap_cmd.extend(["--manual-prices", manual_prices or "", "--override-reason", override_reason or ""])
+        else:
+            cap_cmd.append("--offline-snapshot")
+            if override_reason:
+                cap_cmd.extend(["--override-reason", override_reason])
+        cap_res = subprocess.run(cap_cmd, cwd=ROOT)
+        sys.exit(cap_res.returncode)
 
 
 if __name__ == "__main__":
