@@ -45,9 +45,12 @@ flowchart TD
   - Endpoint publik `popular_products` mengembalikan `404`; daftar ID lama dipertahankan dan **harga/timestamp-nya di-refresh dari data live game** sehingga tidak ada harga basi yang tersisa.
 - **`content-gen/scripts/compose_poster.py`**
   - Template: `--template 3tier` (default) & `--template hero`.
-  - Flag penting: `--game`, `--items`, `--headline`, `--subheadline` (default `"Top up beres, tinggal gas."`), `--keyart`, `--foreground`, `--no-cutout`, `--hero-offset-y`, `--scrim-mode default|cinematic`, `--chrome`, `--out`.
-  - Resolusi Chromium otomatis: `--chrome` → `$CHROME_BIN` → `PATH` → macOS Chrome app → `/ms-playwright/chromium-*/chrome-linux/chrome`.
-  - Flag deterministik Chromium: `--force-device-scale-factor=1`, `--disable-lcd-text`, `--disable-font-subpixel-positioning`, `--disable-gpu`, `--disable-dev-shm-usage`.
+  - Flag penting: `--game`, `--items`, `--headline`, `--subheadline` (default `"Top up beres, tinggal gas."`), `--keyart`, `--foreground`, `--no-cutout`, `--hero-offset-y`, `--scrim-mode default|cinematic`, `--chrome`, `--offline-snapshot`, `--manual-prices`, `--override-reason`, `--out`.
+  - Failover darurat (opt-in, default tetap mandatory live sync): `--offline-snapshot` (memakai snapshot `brand_matrix.json` terakhir & menampilkan umur per-game `fetched_at`, peringatan `>24h STALE`) atau `--manual-prices` (mutually exclusive, validasi jumlah & integer positif, **`--override-reason` WAJIB / hard fail bila kosong**). Keduanya tidak pernah mengubah `brand_matrix.json` dan menulis sidecar `<out>.override.json` (`verified_live: false`).
+  - Resolusi Chromium otomatis: `--chrome` → `$CHROME_BIN` → `PATH` → macOS Chrome app → `/ms-playwright/chromium_headless_shell-*/chrome-linux/headless_shell` (**diprioritaskan di atas `chrome --headless=new` agar tidak memotong 87px bawah/trust-strip di Linux**) → `/ms-playwright/chromium-*/chrome-linux/chrome`.
+  - Flag deterministik Chromium: `--force-device-scale-factor=1`, `--disable-lcd-text`, `--disable-font-subpixel-positioning`, `--disable-gpu`, `--disable-dev-shm-usage` (`--headless=new` hanya ditambahkan bila bukan `headless_shell`).
+- **`content-gen/scripts/render_wizard.py`**
+  - Wizard interaktif 1-perintah untuk admin/dev/owner (pilih mode harga `live|offline|manual`, 1 game, template, produk, alasan override, headline/subheadline, key art, scrim mode, `hero-offset-y`, output PNG) yang memanggil `compose_poster.py`.
 - **`content-gen/scripts/cutout_foreground.swift`**
   - Helper *authoring* khusus macOS (Apple Vision `VNGenerateForegroundInstanceMaskRequest`) untuk memotong `*_foreground.png` **sekali saja**, lalu file PNG hasilnya di-commit ke `content-gen/assets/keyarts/`.
 - **`scripts/*.py` (Root Wrapper)**
@@ -118,13 +121,19 @@ docker compose run --rm contgen python3 scripts/compose_poster.py \
 
 ### B. Status Verifikasi & Keterbatasan Saat Ini
 
-- **Terverifikasi lokal (macOS, tanpa Docker):**
-  - `python3 scripts/validate_system.py` lulus semua quality gate.
-  - `sync_catalog.py` berhasil menarik data live 8 game (71 produk) dan menolak gagal saat offline (uji endpoint invalid).
-  - Semua 4 game utama + MLBB `hero` telah di-render ulang dengan harga live terbaru (`2026-12-21`).
+- **Terverifikasi di macOS host & OrbStack Docker (`aarch64`, image `1.65GB`, `2026-12-21`):**
+  - `python3 scripts/validate_system.py` lulus di host & Linux container (termasuk cek `render_wizard.py`).
+  - `compose_poster.py` live sync + render HoK di Docker **PASS**.
+  - Failover opt-in `--offline-snapshot` & `--manual-prices` **PASS**: `brand_matrix.json` SHA-256 tidak berubah, sidecar `.override.json` tertulis (`verified_live: false`), dan umur snapshot membaca `fetched_at` per-game.
+  - Negative cases **PASS**: mutual exclusion (`exit 2`), count mismatch (`exit 1`), invalid value (`exit 1`), `--manual-prices` tanpa/blank `--override-reason` (`exit 1`).
+  - `render_wizard.py` (piped stdin, mode `offline`) **PASS** dan menghasilkan PNG **`byte_identical=True` (`mean=0.0000`)** dibanding CLI Docker.
+  - MLBB 2.5D cutout (`mlbb_lesley_foreground.png`) **PASS** di Linux Docker (`1440×1800` utuh).
+  - Paritas lintas-OS setelah fix `headless_shell` (memperbaiki bug Linux `chrome --headless=new` yang memotong 87px bawah/trust-strip):
+    - HoK Docker Linux vs macOS Chrome: `mean=0.2697/255`, `px>10=0.548%`, `footer_mean=0.513` (sebelum fix: `0.8934`, `footer_mean=7.248`).
+    - MLBB 2.5D Docker Linux vs macOS Chrome: `mean=0.2838/255`, `px>10=0.585%`, `footer_mean=0.514`.
+    - Sisa beda murni anti-aliasing teks FreeType (Linux) vs CoreText (macOS) pada font `Audiowide`.
 - **Belum terverifikasi / belum diimplementasikan:**
-  - `Dockerfile` & `docker-compose.yml` **belum di-build/diuji** di Mac pengembangan utama (Docker/OrbStack belum terpasang).
-  - **Belum ada mekanisme failover harga manual / offline snapshot** di `compose_poster.py` (menunggu keputusan kebijakan keamanan harga).
+  - Belum diuji di Windows WSL2 atau mesin Linux `amd64` fisik.
   - 4 game sisanya (`dragon-nest-m-classic`, `point-blank`, `perfect-world-2`, `pubg-mobile-lite`) belum memiliki `assets/games/<slug>/` (logo + 3D item pack).
   - `content-gen/assets/akunmu/*.zip` diabaikan oleh gitignore global (`*.zip`); seluruh PNG final hasil slice sudah ter-commit.
 
@@ -140,3 +149,4 @@ docker compose run --rm contgen python3 scripts/compose_poster.py \
 | `checkpoint-cta-gold-no-arrows` | Pembaruan `cta_gas_main_gold.png` tanpa `>>` |
 | `release-4games-v4-panelD` | Penyeragaman 4 game utama + `assets/keyarts/` |
 | `release-reproducible-v1` | Mandatory live sync, pre-cut foreground, SVG dot, Dockerfile, Windows wrappers |
+| `release-reproducible-v2` | Failover opt-in (`--offline-snapshot`, `--manual-prices` wajib `--override-reason`), `render_wizard.py`, fix Linux `headless_shell`, teruji di OrbStack Docker |

@@ -13,6 +13,7 @@ Upgrades in v3:
 - Cross-platform optional 2.5D foreground cutout (macOS Vision -> rembg -> clean flat fallback)
 """
 import argparse
+import datetime as dt
 import glob
 import json
 import os
@@ -65,8 +66,12 @@ def find_chrome(override: str | None = None) -> str:
         "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
         "/Applications/Chromium.app/Contents/MacOS/Chromium",
     ]
-    # Also check Playwright's pinned Chromium cache (used in Docker)
+    # Also check Playwright's pinned Chromium cache (used in Docker).
+    # Prefer headless_shell over full chrome --headless=new because Linux chrome
+    # --headless=new subtracts ~87px of window chrome height and clips .trust-strip!
     pw_globs = [
+        "/ms-playwright/chromium_headless_shell-*/chrome-linux/headless_shell",
+        os.path.expanduser("~/.cache/ms-playwright/chromium_headless_shell-*/chrome-linux/headless_shell"),
         "/ms-playwright/chromium-*/chrome-linux/chrome",
         os.path.expanduser("~/.cache/ms-playwright/chromium-*/chrome-linux/chrome"),
     ]
@@ -457,10 +462,10 @@ def build_common_css(font_uri: str, has_fg: bool, hero_offset_y: int = 0, scrim_
   }}
   .trust-strip {{
     display: flex; align-items: center; gap: 24px; padding: 10px 30px;
-    background: rgba(8, 18, 40, 0.84);
+    background: rgba(8, 18, 40, 0.88);
     border: 1.5px solid rgba(45, 155, 240, 0.58);
     border-radius: 999px; font-size: 17.5px; letter-spacing: 1px;
-    color: #E6F6FF; backdrop-filter: blur(8px);
+    color: #E6F6FF;
   }}
   .trust-dot {{ color: #F4B400; }}
   .slashes-deco {{ height: 20px; width: auto; opacity: 0.92; }}
@@ -689,6 +694,54 @@ def build_hero_html(game, item, keyart_abs, fg_abs, headline, subheadline="Top u
 </div></body></html>"""
 
 
+def parse_manual_prices(raw: str, expected_count: int) -> list[int]:
+    parts = [p.strip().replace(".", "").replace(",", "") for p in raw.split(",") if p.strip()]
+    if len(parts) != expected_count:
+        print(
+            f"❌ --manual-prices count mismatch: expected {expected_count} price(s), got {len(parts)} ({raw!r}).",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    prices = []
+    for p in parts:
+        if not p.isdigit() or int(p) <= 0:
+            print(f"❌ Invalid manual price value: {p!r}. Use positive integers in IDR (e.g. 2700,12200,33200).", file=sys.stderr)
+            sys.exit(1)
+        prices.append(int(p))
+    return prices
+
+
+def write_override_sidecar(out_png: str, mode: str, game_slug: str, items: list[dict], reason: str | None, snapshot_ts: str | None):
+    sidecar = f"{out_png}.override.json"
+    payload = {
+        "mode": mode,
+        "timestamp": dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).isoformat(timespec="seconds"),
+        "game": game_slug,
+        "reason": reason or "(unspecified)",
+        "snapshot_fetched_at": snapshot_ts,
+        "verified_live": False,
+        "items": [{"label": x["label"], "price_idr": int(x["price_idr"])} for x in items],
+    }
+    with open(sidecar, "w", encoding="utf-8") as f:
+        json.dump(payload, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+    print(f"📝 Failover audit sidecar written: {sidecar}")
+
+
+def check_snapshot_age(fetched_at: str | None) -> str:
+    if not fetched_at:
+        return "UNKNOWN"
+    try:
+        ts = dt.datetime.fromisoformat(fetched_at)
+        now = dt.datetime.now(ts.tzinfo or dt.timezone.utc)
+        hours = (now - ts).total_seconds() / 3600.0
+        if hours > 24:
+            return f"{hours:.1f}h old (⚠️ >24h STALE)"
+        return f"{hours:.1f}h old"
+    except Exception:
+        return fetched_at
+
+
 def main():
     parser = argparse.ArgumentParser(description="Akunmu Game Frameless Hybrid Poster Compositor v3 (4:5, 1440x1800)")
     parser.add_argument("--game", required=True, help="Game slug from brand_matrix.json")
@@ -702,6 +755,18 @@ def main():
     parser.add_argument("--hero-offset-y", type=int, default=0, help="Push key art + 2.5D cutout down in px to guarantee headroom below prices")
     parser.add_argument("--scrim-mode", choices=["default", "cinematic"], default="default", help="Use lighter cinematic top scrim to preserve rich battleground backgrounds")
     parser.add_argument("--chrome", help="Override Chrome/Chromium executable path")
+    # Explicit emergency failover flags (default remains mandatory live sync!)
+    failover = parser.add_mutually_exclusive_group()
+    failover.add_argument(
+        "--offline-snapshot",
+        action="store_true",
+        help="Emergency failover: skip live sync and use last verified local brand_matrix.json (prints warning + writes .override.json)",
+    )
+    failover.add_argument(
+        "--manual-prices",
+        help="Emergency failover: override item prices in IDR (comma-separated, e.g. '2700,12200,33200'; prints warning + writes .override.json)",
+    )
+    parser.add_argument("--override-reason", help="Audit reason logged in .override.json (REQUIRED for --manual-prices, optional for --offline-snapshot)")
     parser.add_argument("--out", required=True, help="Output PNG path")
     args = parser.parse_args()
 
@@ -709,16 +774,56 @@ def main():
         print(f"❌ Key art not found: {args.keyart}", file=sys.stderr)
         sys.exit(1)
 
-    # MANDATORY live catalog sync for the target game (fails loudly if offline / API error!)
-    try:
-        sync_brand_matrix(BRAND_MATRIX_PATH, only_slug=args.game)
-    except Exception as exc:
-        print(f"❌ MANDATORY SYNC FAILED (render aborted to prevent stale pricing): {exc}", file=sys.stderr)
-        sys.exit(1)
+    price_mode = "live"
+    snapshot_ts = None
+    if args.offline_snapshot:
+        price_mode = "OFFLINE_SNAPSHOT"
+        with open(BRAND_MATRIX_PATH, "r", encoding="utf-8") as f:
+            snap_meta = json.load(f)
+        snap_game = next((g for g in snap_meta.get("games", []) if g.get("slug") == args.game), None)
+        snapshot_ts = (snap_game or {}).get("fetched_at") or snap_meta.get("fetched_at")
+        age_info = check_snapshot_age(snapshot_ts)
+        print("=" * 64)
+        print("⚠️  [WARN: OFFLINE_SNAPSHOT] Live API sync SKIPPED by explicit flag.")
+        print(f"    Snapshot fetched_at: {snapshot_ts} ({age_info})")
+        print("    Verify prices against akungame.id before publishing!")
+        print("=" * 64)
+    elif args.manual_prices:
+        if not (args.override_reason and args.override_reason.strip()):
+            print(
+                "❌ --override-reason is REQUIRED when using --manual-prices "
+                "(e.g. --override-reason \"promo kilat WA admin\"). Render aborted.",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+        price_mode = "MANUAL_OVERRIDE"
+        print("=" * 64)
+        print("🚨 [WARN: MANUAL_OVERRIDE] Using manual prices (NOT live verified).")
+        print(f"    Provided values: {args.manual_prices}")
+        print(f"    Reason: {args.override_reason.strip()}")
+        print("    Double-check checkout prices on akungame.id before publishing!")
+        print("=" * 64)
+    else:
+        # DEFAULT: MANDATORY live catalog sync for the target game (fails loudly if offline / API error!)
+        try:
+            sync_brand_matrix(BRAND_MATRIX_PATH, only_slug=args.game)
+        except Exception as exc:
+            print(
+                f"❌ MANDATORY SYNC FAILED (render aborted to prevent stale pricing): {exc}\n"
+                "   Tip: if the API is temporarily down, re-run explicitly with --offline-snapshot "
+                "or --manual-prices <p1,p2,p3> --override-reason \"...\"",
+                file=sys.stderr,
+            )
+            sys.exit(1)
 
     chrome_bin = find_chrome(args.chrome)
     item_list = [x.strip() for x in args.items.split(",")] if args.items else None
     game, items = load_game_and_items(args.game, item_list, args.template)
+
+    if args.manual_prices:
+        manual_vals = parse_manual_prices(args.manual_prices, len(items))
+        # Clone dicts so we never mutate disk snapshot
+        items = [dict(it, price_idr=mv) for it, mv in zip(items, manual_vals)]
 
     with tempfile.TemporaryDirectory(prefix="akungame_compose_") as tmp_dir:
         fg_path = resolve_foreground_cutout(os.path.abspath(args.keyart), args.foreground, args.no_cutout)
@@ -734,9 +839,10 @@ def main():
 
         abs_out = os.path.abspath(args.out)
         os.makedirs(os.path.dirname(abs_out), exist_ok=True)
-        cmd = [
-            chrome_bin,
-            "--headless=new",
+        cmd = [chrome_bin]
+        if os.path.basename(chrome_bin) != "headless_shell":
+            cmd.append("--headless=new")
+        cmd.extend([
             "--disable-gpu",
             "--no-sandbox",
             "--disable-dev-shm-usage",
@@ -748,15 +854,18 @@ def main():
             "--window-size=1440,1800",
             "--virtual-time-budget=3000",
             f"file://{html_path}",
-        ]
+        ])
         res = subprocess.run(cmd, capture_output=True, text=True)
         if res.returncode != 0 or not os.path.exists(abs_out):
             print(f"❌ Chrome render failed: {res.stderr}", file=sys.stderr)
             sys.exit(1)
 
+    if price_mode != "live":
+        write_override_sidecar(abs_out, price_mode, args.game, items, args.override_reason, snapshot_ts)
+
     mode = "2.5D cutout" if fg_path else "flat fallback"
     summary = ", ".join(f"{x['label']}={format_rb_value(int(x['price_idr']))}^RB ({exact_rp(int(x['price_idr']))})" for x in items)
-    print(f"✅ Rendered v3 [{args.template} | {mode}] -> {abs_out}")
+    print(f"✅ Rendered v3 [{args.template} | {mode} | price_mode={price_mode}] -> {abs_out}")
     print(f"   Prices: {summary}")
 
 

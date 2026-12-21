@@ -7,10 +7,10 @@
 
 ## Ringkas (TL;DR)
 
-- **Harga selalu live:** Setiap kali poster dirender, `compose_poster.py` otomatis menarik harga terbaru game tersebut dari `https://api.akunmu.net/api/v1`. Jika offline atau API error, **proses sengaja gagal** agar tidak pernah mem-posting harga basi/salah. *(Belum ada mode failover harga manual — lihat bagian Catatan Jujur.)*
-- **Bisa pilih 1 game spesifik:** Tidak wajib me-render 4 atau 8 game sekaligus. Cukup tentukan `--game`, `--items`, `--headline`, dan `--keyart`.
+- **Harga selalu live (dengan failover darurat opsional):** Setiap kali poster dirender, `compose_poster.py` otomatis menarik harga terbaru game tersebut dari `https://api.akunmu.net/api/v1`. Jika offline/error, **proses default gagal (`exit 1`)** agar tidak pernah mem-posting harga basi. Bila API sedang down, tersedia failover eksplisit opt-in **`--offline-snapshot`** atau **`--manual-prices`** *(wajib disertai `--override-reason`)* — keduanya mencetak peringatan keras, tidak mengubah `brand_matrix.json`, dan otomatis menulis file audit `<out>.override.json` dengan `verified_live: false`.
+- **Wizard 1-perintah untuk semua peran (admin / dev / owner):** Jalankan `python3 scripts/render_wizard.py` untuk memilih mode harga, 1 game spesifik, template, item, headline, dan key art tanpa menghafal flag CLI.
 - **Desain baku seragam:** Palet Biru–Cyan–Emas, logo resmi `AG akungame.id` + logo resmi game, item 3D bertingkat, format harga ritel US **`RB`** (contoh: `33 [.2/RB]`, `108 [.8/RB]`), tagline default **`"Top up beres, tinggal gas."`**, tombol CTA emas tanpa `>>`.
-- **Lintas OS (macOS / Linux / Windows):** Wrapper Python di `scripts/*.py` bebas symlink, titik desimal memakai SVG inline (bukan font OS), cutout 2.5D memakai file PNG pre-cut yang sudah ter-commit (`*_foreground.png`), dan `Dockerfile` + `docker-compose.yml` tersedia untuk render konsisten.
+- **Lintas OS & teruji di OrbStack Docker:** Wrapper Python di `scripts/*.py` bebas symlink, titik desimal memakai SVG inline, cutout 2.5D memakai PNG pre-cut ter-commit (`*_foreground.png`), dan `Dockerfile` + `docker-compose.yml` **sudah teruji end-to-end di OrbStack (`aarch64`)** memakai `headless_shell` Playwright agar full `1440×1800` tanpa terpotong.
 
 ---
 
@@ -68,13 +68,25 @@ python3 scripts/validate_system.py
 
 ### 2. Perintah Harian
 
-#### A. Cek Harga Live Semua Game (Tanpa Render Poster)
+#### A. Wizard Interaktif 1-Perintah (Paling Mudah — Admin / Dev / Owner)
+
+```bash
+# Lokal
+python3 scripts/render_wizard.py
+
+# Via Docker / OrbStack (konsisten lintas OS)
+docker compose run --rm contgen python3 scripts/render_wizard.py
+```
+
+Wizard memandu langkah demi langkah: mode harga (`live` default / `offline` / `manual`), pilih 1 game, pilih template (`3tier` / `hero`), pilih produk dari katalog, headline/subheadline, key art, mode scrim, `hero-offset-y`, dan path output PNG.
+
+#### B. Cek Harga Live Semua Game (Tanpa Render Poster)
 
 ```bash
 python3 scripts/sync_catalog.py
 ```
 
-#### B. Render / Update **1 Game Spesifik**
+#### C. Render / Update **1 Game Spesifik** (CLI Langsung)
 
 Cukup ubah `--game`, `--items`, `--headline`, `--keyart`, dan `--out`:
 
@@ -126,6 +138,39 @@ python3 scripts/compose_poster.py \
 
 > Untuk menjalankan lewat **Docker / OrbStack**, tinggal tambahkan `docker compose run --rm contgen` di depan perintah `python3 scripts/...`.
 
+#### D. Failover Darurat (Hanya Bila `api.akunmu.net` Sedang Down)
+
+Default tetap **wajib live sync**. Gunakan flag failover **secara sadar dan eksplisit**:
+
+```bash
+# 1. Pakai snapshot terakhir brand_matrix.json (tidak menulis ulang snapshot)
+python3 scripts/compose_poster.py \
+  --game honor-of-kings --template 3tier \
+  --items "23 Tokens,80 Tokens,240 Tokens" \
+  --headline "LEGEND OF HEI!" \
+  --keyart content-gen/assets/keyarts/honor-of-kings_hei_keyart.jpg \
+  --scrim-mode cinematic --no-cutout \
+  --offline-snapshot --override-reason "API down sementara" \
+  --out .scratch/hok_offline.png
+
+# 2. Override harga manual (integer IDR tanpa titik, urutan = --items; --override-reason WAJIB)
+python3 scripts/compose_poster.py \
+  --game honor-of-kings --template 3tier \
+  --items "23 Tokens,80 Tokens,240 Tokens" \
+  --headline "LEGEND OF HEI!" \
+  --keyart content-gen/assets/keyarts/honor-of-kings_hei_keyart.jpg \
+  --scrim-mode cinematic --no-cutout \
+  --manual-prices "8000,16000,48000" --override-reason "promo kilat manual" \
+  --out .scratch/hok_manual.png
+```
+
+Aturan pengamanan failover:
+- `--offline-snapshot` dan `--manual-prices` **saling eksklusif** (tidak bisa digabung).
+- `--manual-prices` **WAJIB menyertakan `--override-reason`** (tidak boleh kosong — render otomatis gagal `exit 1` bila tidak diisi, baik lewat CLI maupun `render_wizard.py`).
+- `brand_matrix.json` **tidak pernah diubah** oleh mode failover.
+- Setiap render failover mencetak banner peringatan (termasuk umur snapshot per-game `>24h STALE` bila basi) dan otomatis menulis sidecar audit **`<output>.override.json`** dengan `"verified_live": false`.
+- **Wajib cek ulang harga di `https://akungame.id` sebelum upload ke IG.**
+
 ### 3. Cara Bikin Poster untuk **Event / Karakter Baru**
 
 1. **Cek event aktif hari ini** (*Event-Freshness Gate*) — jangan pakai referensi collab lama (mis. Naruto / JJK).
@@ -171,7 +216,8 @@ contgen/
 ├── META_PROMPT.md                    # Orkestrasi multi-persona (Mode 1 & Mode 2)
 ├── AGENTS.md / CLAUDE.md / .cursorrules
 ├── scripts/                          # Wrapper Python lintas-OS (Windows-safe, tanpa symlink)
-│   ├── compose_poster.py             # Render poster 4:5 (wajib sync live per game)
+│   ├── compose_poster.py             # Render poster 4:5 (default sync live; failover opsional)
+│   ├── render_wizard.py              # Wizard interaktif 1-perintah untuk admin/dev/owner
 │   ├── sync_catalog.py               # Tarik & validasi katalog live api.akunmu.net
 │   ├── fetch_character_reference.py  # Ambil referensi splash art MediaWiki
 │   ├── validate_system.py            # Pre-flight quality gate
@@ -198,8 +244,9 @@ contgen/
 
 ## Status & Catatan Jujur
 
-- **Belum ada mode harga manual / offline failover:** Saat ini `compose_poster.py` sengaja **gagal (`exit 1`)** jika `api.akunmu.net` tidak bisa dijangkau agar tidak ada harga salah tayang.
-- **Docker belum diuji build lokal di Mac pengembangan utama:** `Dockerfile` & `docker-compose.yml` sudah siap, tetapi perlu diuji `docker compose build && docker compose run --rm contgen` sekali setelah OrbStack/Docker/Colima terpasang.
+- **OrbStack Docker sudah teruji (macOS `aarch64`, image `1.65GB`):** `validate_system.py`, live render HoK, `--offline-snapshot`, `--manual-prices`, negative cases (mutex / count mismatch / invalid value), `render_wizard.py`, dan MLBB 2.5D cutout seluruhnya **PASS**. Render ulang HoK di dalam Docker (CLI vs wizard) **`byte_identical=True` (`mean=0.0000`)**.
+- **Perbedaan tipis Linux Docker vs macOS Chrome (bukan bug layout):** `mean=0.27/255` (`0.55%` piksel `>10`) murni berasal dari anti-aliasing teks FreeType (Linux) vs CoreText (macOS) pada font `Audiowide`. Sebelumnya Linux `chrome --headless=new` memotong 87px bawah (`.trust-strip` hilang); sudah diperbaiki dengan memprioritaskan Playwright `headless_shell`.
+- **Failover darurat tersedia opt-in:** `--offline-snapshot` / `--manual-prices` tidak mengubah `brand_matrix.json` dan menulis `<out>.override.json` (`verified_live: false`). Belum diuji di Windows WSL2 atau Linux `amd64` fisik.
 - **Aset mentah `content-gen/assets/akunmu/*.zip`:** sengaja di-ignore oleh gitignore global (`*.zip`); seluruh PNG final hasil slice sudah ter-commit dan menjadi satu-satunya sumber render.
 - **Dokumentasi lengkap arsitektur:** lihat [`content-gen/docs/architecture.md`](./content-gen/docs/architecture.md).
 
