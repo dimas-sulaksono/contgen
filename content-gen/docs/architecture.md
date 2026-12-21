@@ -86,9 +86,9 @@ contgen/
     │   ├── brand/                    # akungame_logo_transparent.png, icon_mark, Audiowide OFL, HUD frame, icon
     │   ├── cta/                      # cta_gas_main_gold.png (tanpa >>), cta_gas_main_blue.png, domain_banner_*.png
     │   ├── numbers/                  # 0.png .. 9.png (hasil recolor Blue-Cyan-Gold)
-    │   ├── games/<slug>/             # logo.png & tier_1..3.png (mobile-legends, free-fire, honor-of-kings, valorant)
-    │   ├── keyarts/                  # 4 source key art final + mlbb_lesley_foreground.png
-    │   └── references/               # 33+ referensi resmi karakter game
+    │   ├── games/<slug>/             # logo.png & tier_1..3.png (seluruh 8/8 game katalog)
+    │   ├── keyarts/                  # 8 source key art final + mlbb_lesley_foreground.png
+    │   └── references/               # 36+ referensi resmi karakter game
     ├── samples/                      # Poster & .md FINAL aktif
     │   └── archive/                  # Arsip file legacy/v1-v3
     ├── scripts/                      # Implementasi asli CLI
@@ -134,7 +134,6 @@ docker compose run --rm contgen python3 scripts/compose_poster.py \
     - Sisa beda murni anti-aliasing teks FreeType (Linux) vs CoreText (macOS) pada font `Audiowide`.
 - **Belum terverifikasi / belum diimplementasikan:**
   - Belum diuji di Windows WSL2 atau mesin Linux `amd64` fisik.
-  - 4 game sisanya (`dragon-nest-m-classic`, `point-blank`, `perfect-world-2`, `pubg-mobile-lite`) belum memiliki `assets/games/<slug>/` (logo + 3D item pack).
   - `content-gen/assets/akunmu/*.zip` diabaikan oleh gitignore global (`*.zip`); seluruh PNG final hasil slice sudah ter-commit.
 
 ---

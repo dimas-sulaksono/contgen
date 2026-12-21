@@ -25,8 +25,12 @@
 | **Free Fire (`Winterlands 2026`)** | [`free-fire_official_3tier_v6_winterlands.png`](./content-gen/samples/free-fire_official_3tier_v6_winterlands.png) | [`free-fire_official_3tier_v6_winterlands.md`](./content-gen/samples/free-fire_official_3tier_v6_winterlands.md) | `free-fire_winterlands_keyart.jpg` |
 | **Honor of Kings (`Legend of Hei`)** | [`honor-of-kings_official_3tier_v4_hei.png`](./content-gen/samples/honor-of-kings_official_3tier_v4_hei.png) | [`honor-of-kings_official_3tier_v4_hei.md`](./content-gen/samples/honor-of-kings_official_3tier_v4_hei.md) | `honor-of-kings_hei_keyart.jpg` |
 | **Valorant (`Jett × Omen`)** | [`valorant_official_3tier_v4_jett_omen.png`](./content-gen/samples/valorant_official_3tier_v4_jett_omen.png) | [`valorant_official_3tier_v4.md`](./content-gen/samples/valorant_official_3tier_v4.md) | `valorant_jett_omen_keyart.jpg` |
+| **Dragon Nest M Classic** | [`dragon-nest-m-classic_official_3tier_v1.png`](./content-gen/samples/dragon-nest-m-classic_official_3tier_v1.png) | [`dragon-nest-m-classic_official_3tier_v1.caption.txt`](./content-gen/samples/dragon-nest-m-classic_official_3tier_v1.caption.txt) | `dragon-nest-m-classic_dragon_keyart.jpg` |
+| **Point Blank** | [`point-blank_official_3tier_v1.png`](./content-gen/samples/point-blank_official_3tier_v1.png) | [`point-blank_official_3tier_v1.caption.txt`](./content-gen/samples/point-blank_official_3tier_v1.caption.txt) | `point-blank_tactical_keyart.jpg` |
+| **Perfect World 2** | [`perfect-world-2_official_3tier_v1.png`](./content-gen/samples/perfect-world-2_official_3tier_v1.png) | [`perfect-world-2_official_3tier_v1.caption.txt`](./content-gen/samples/perfect-world-2_official_3tier_v1.caption.txt) | `perfect-world-2_oracle_keyart.jpg` |
+| **PUBG Mobile Lite** | [`pubg-mobile-lite_official_3tier_v1.png`](./content-gen/samples/pubg-mobile-lite_official_3tier_v1.png) | [`pubg-mobile-lite_official_3tier_v1.caption.txt`](./content-gen/samples/pubg-mobile-lite_official_3tier_v1.caption.txt) | `pubg-mobile-lite_airdrop_keyart.jpg` |
 
-*(4 game sisanya di katalog — `dragon-nest-m-classic`, `point-blank`, `perfect-world-2`, `pubg-mobile-lite` — belum punya aset logo/item 3D dan akan dikerjakan setelah render lintas-device teruji.)*
+*(Seluruh **8/8 game** di katalog `akungame.id` sudah memiliki kit lengkap: `logo.png`, `tier_1..3.png`, key art `3:4`, poster final `4:5`, dan tervalidasi oleh `validate_system.py`.)*
 
 ---
 
@@ -255,8 +259,8 @@ contgen/
     │   ├── brand/                    # Logo resmi AG akungame.id, font Audiowide (OFL), HUD frame, icon
     │   ├── cta/                      # cta_gas_main_gold.png (tanpa >>), domain_banner_gold.png, dll.
     │   ├── numbers/                  # Sprite angka resmi 0..9.png (Blue-Cyan-Gold)
-    │   ├── games/                    # Logo resmi & item 3D tier_1..3.png (4 game utama)
-    │   ├── keyarts/                  # 4 source key art final + pre-cut foreground MLBB
+    │   ├── games/                    # Logo resmi & item 3D tier_1..3.png (8/8 game katalog)
+    │   ├── keyarts/                  # 8 source key art final + pre-cut foreground MLBB
     │   └── references/               # Referensi karakter resmi game
     ├── samples/                      # Poster & paket .md FINAL aktif saja
     │   └── archive/                  # Arsip poster & draft lama (tidak aktif)

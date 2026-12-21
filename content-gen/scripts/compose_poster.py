@@ -15,6 +15,7 @@ Upgrades in v3:
 import argparse
 import datetime as dt
 import glob
+import html as html_lib
 import json
 import os
 import re
@@ -178,9 +179,7 @@ def format_rb_value(amount_int: int) -> str:
     rem_hundreds = (amount_int % 1000) // 100
     rem_tens = amount_int % 100
     if rem_tens != 0:
-        return f"{amount_int / 1000:.3f}".rstrip("0").rstrip(".")
-    if rem_hundreds == 0:
-        return str(whole)
+        return f"{amount_int / 1000:.3f}".rstrip("0")
     return f"{whole}.{rem_hundreds}"
 
 
@@ -198,20 +197,19 @@ def auto_digit_height(val_str: str, base_height: int) -> int:
 def rb_price_sprites_html(amount_int: int, base_height: int) -> str:
     """
     Panel D — Retail US stacked price-tag rhythm (100% EXACT, zero rounding):
-      Rp7.900   -> BIG [7]  + stacked [.9 / RB]
-      Rp47.300  -> BIG [47] + stacked [.3 / RB]
-      Rp108.000 -> BIG [108] + [RB]  (no decimal row when exact multiple of 1.000)
+      Rp3.000   -> BIG [3]   + stacked [.0 / RB]
+      Rp7.900   -> BIG [7]   + stacked [.9 / RB]
+      Rp47.300  -> BIG [47]  + stacked [.3 / RB]
+      Rp162.000 -> BIG [162] + stacked [.0 / RB]
       Rp215.700 -> BIG [215] + stacked [.7 / RB]
+    Always renders >=1 decimal digit so the RB pill stays horizontally aligned across tiers.
     """
     val_str = format_rb_value(amount_int)
-    if "." in val_str:
-        whole_str, dec_str = val_str.split(".", 1)
-    else:
-        whole_str, dec_str = val_str, ""
+    whole_str, dec_str = val_str.split(".", 1)
 
     dh = auto_digit_height(whole_str, base_height)
-    # Extra gentle shrink if decimal stack sits beside a 3-digit whole number (e.g. 215 + .7/RB)
-    if dec_str and len(whole_str) >= 3:
+    # Extra gentle shrink when decimal stack sits beside a 3-digit whole number (e.g. 215 + .7/RB)
+    if len(whole_str) >= 3:
         dh = int(dh * 0.90)
 
     whole_parts = [
@@ -221,29 +219,25 @@ def rb_price_sprites_html(amount_int: int, base_height: int) -> str:
     whole_html = "".join(whole_parts)
 
     dec_h = max(24, int(dh * 0.40))
-    dot_sz = max(18, int(dec_h * 0.72))
     rb_sz = max(16, int(dh * 0.24))
 
-    if dec_str:
-        dec_digits = "".join(
-            f'<img class="digit-mini" src="{require_asset(f"assets/numbers/{ch}.png")}" style="height:{dec_h}px;" alt="{ch}"/>'
-            for ch in dec_str if ch.isdigit()
-        )
-        dot_svg_sz = max(9, int(dec_h * 0.28))
-        dot_svg = (
-            f'<svg class="dot-svg" width="{dot_svg_sz}" height="{dot_svg_sz}" viewBox="0 0 12 12" '
-            f'xmlns="http://www.w3.org/2000/svg" aria-hidden="true">'
-            f'<circle cx="6" cy="6" r="4.6" fill="#FFFFFF" stroke="#0A2E66" stroke-width="2"/>'
-            f'</svg>'
-        )
-        stack_html = (
-            f'<div class="us-stack">'
-            f'<span class="us-dec-row">{dot_svg}{dec_digits}</span>'
-            f'<span class="us-unit" style="font-size:{rb_sz}px;">RB</span>'
-            f'</div>'
-        )
-    else:
-        stack_html = f'<span class="us-unit us-unit-solo" style="font-size:{max(18, int(dh * 0.29))}px;">RB</span>'
+    dec_digits = "".join(
+        f'<img class="digit-mini" src="{require_asset(f"assets/numbers/{ch}.png")}" style="height:{dec_h}px;" alt="{ch}"/>'
+        for ch in dec_str if ch.isdigit()
+    )
+    dot_svg_sz = max(9, int(dec_h * 0.28))
+    dot_svg = (
+        f'<svg class="dot-svg" width="{dot_svg_sz}" height="{dot_svg_sz}" viewBox="0 0 12 12" '
+        f'xmlns="http://www.w3.org/2000/svg" aria-hidden="true">'
+        f'<circle cx="6" cy="6" r="4.6" fill="#FFFFFF" stroke="#0A2E66" stroke-width="2"/>'
+        f'</svg>'
+    )
+    stack_html = (
+        f'<div class="us-stack">'
+        f'<span class="us-dec-row">{dot_svg}{dec_digits}</span>'
+        f'<span class="us-unit" style="font-size:{rb_sz}px;">RB</span>'
+        f'</div>'
+    )
 
     return f'{whole_html}{stack_html}'
 
@@ -255,21 +249,53 @@ def exact_rp(amount_int: int) -> str:
 def short_item_label(label: str) -> str:
     s = label.strip()
     s = re.sub(r"\s*Weekly Diamond Pass\s*", "WEEKLY PASS", s, flags=re.IGNORECASE)
+    # Strip verbose parenthetical bonus breakdowns on compact pill (full label stays in caption)
+    s = re.sub(r"\s*\([^)]*\)\s*", " ", s)
+    s = re.sub(r"\s+", " ", s).strip()
     return s.upper()
 
 
-def split_headline(headline: str) -> str:
+def split_headline(headline: str) -> tuple[str, str]:
+    """Split uppercase headline into (lead_white, accent_gold), keeping connectors (&/X/VS) with the first word."""
     words = headline.strip().upper().split()
     if len(words) <= 1:
-        return f'<span class="headline-accent">{headline.upper()}</span>'
-    return f'{words[0]} <span class="headline-accent">{" ".join(words[1:])}</span>'
+        return "", headline.strip().upper()
+    if len(words) >= 3 and words[1] in ("&", "X", "VS", "VS."):
+        return " ".join(words[:2]), " ".join(words[2:])
+    return words[0], " ".join(words[1:])
+
+
+def headline_stack_html(headline: str) -> str:
+    """Dual-pass metallic Kanit Black Italic headline with auto-fit sizing so long titles never clip."""
+    raw = headline.strip().upper()
+    char_len = len(raw)
+    if char_len <= 11:
+        fs = 104
+    elif char_len <= 14:
+        fs = 96
+    elif char_len <= 17:
+        fs = 86
+    else:
+        fs = 76
+    lead, accent = split_headline(headline)
+    full_esc = html_lib.escape(raw)
+    if lead:
+        front_html = f'{html_lib.escape(lead)} <span class="hl-gold">{html_lib.escape(accent)}</span>'
+    else:
+        front_html = f'<span class="hl-gold">{html_lib.escape(accent)}</span>'
+    return (
+        f'<div class="hl-stack" style="font-size:{fs}px;">'
+        f'<div class="hl-back" aria-hidden="true">{full_esc}</div>'
+        f'<div class="hl-front">{front_html}</div>'
+        f'</div>'
+    )
 
 
 def game_logo_html(game: dict) -> str:
     logo_uri = optional_asset(f"assets/games/{game['slug']}/logo.png")
     if logo_uri:
         cls = "game-logo-img"
-        if game["slug"] == "valorant":
+        if game["slug"] in ("valorant", "dragon-nest-m-classic", "pubg-mobile-lite"):
             cls = "game-logo-img game-logo-tall"
         elif game["slug"] == "honor-of-kings":
             cls = "game-logo-img game-logo-hok"
@@ -288,7 +314,7 @@ def tier_item_uri(game_slug: str, idx_1based: int) -> str:
     return require_asset(fallbacks.get(idx_1based, "assets/brand/icons/icon_diamond.png"))
 
 
-def build_common_css(font_uri: str, has_fg: bool, hero_offset_y: int = 0, scrim_mode: str = "default") -> str:
+def build_common_css(font_uri: str, kanit_uri: str, dmsans_uri: str, has_fg: bool, hero_offset_y: int = 0, scrim_mode: str = "default") -> str:
     if scrim_mode == "cinematic":
         top_scrim_css = """
     height: 920px;
@@ -320,6 +346,16 @@ def build_common_css(font_uri: str, has_fg: bool, hero_offset_y: int = 0, scrim_
     font-family: 'Audiowide';
     src: url('{font_uri}') format('truetype');
     font-weight: 400;
+  }}
+  @font-face {{
+    font-family: 'KanitBlkI';
+    src: url('{kanit_uri}') format('truetype');
+    font-weight: 900;
+  }}
+  @font-face {{
+    font-family: 'DMSans';
+    src: url('{dmsans_uri}') format('truetype');
+    font-weight: 100 1000;
   }}
   * {{ margin: 0; padding: 0; box-sizing: border-box; }}
   html, body {{
@@ -370,28 +406,45 @@ def build_common_css(font_uri: str, has_fg: bool, hero_offset_y: int = 0, scrim_
   }}
   .game-badge img {{ height: 34px; width: auto; }}
 
-  /* Frameless bold slanted esports headline (no confining box!) */
+  /* Heavy metallic esports headline (Option A: Kanit Black Italic 900, dual-pass stroke + 3D extrusion) */
   .zone-headline {{
-    position: absolute; top: 186px; left: 48px; right: 48px;
+    position: absolute; top: 178px; left: 48px; right: 48px;
     display: flex; flex-direction: column; align-items: center; z-index: 12;
     gap: 10px;
   }}
-  .headline-text {{
-    font-size: 74px; line-height: 1.04; letter-spacing: 2.5px;
-    text-align: center;
-    transform: skewX(-8deg);
-    background: linear-gradient(180deg, #FFFFFF 0%, #D9F4FF 62%, #7AD4FF 100%);
-    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
-    filter: drop-shadow(0 6px 24px rgba(0, 195, 255, 0.50)) drop-shadow(0 4px 10px rgba(0,0,0,0.75));
+  .hl-stack {{
+    position: relative; font-family: 'KanitBlkI', 'Audiowide', sans-serif; font-weight: 900;
+    letter-spacing: 1.5px; line-height: 0.96;
+    text-align: center; white-space: nowrap;
   }}
-  .headline-accent {{
-    color: #FFD86A; -webkit-text-fill-color: #FFD86A;
-    filter: drop-shadow(0 0 18px rgba(244, 180, 0, 0.55));
+  .hl-back {{
+    position: absolute; left: 0; right: 0; top: 0;
+    color: #061229; -webkit-text-stroke: 13px #061229;
+    text-shadow:
+      0 5px 0 #07204C,
+      0 10px 0 #040E21,
+      0 15px 28px rgba(0, 0, 0, 0.88),
+      0 0 28px rgba(0, 195, 255, 0.42);
+    z-index: 1;
+  }}
+  .hl-front {{
+    position: relative; z-index: 2;
+    background: linear-gradient(180deg, #FFFFFF 0%, #E7F7FF 46%, #7FD6FF 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }}
+  .hl-gold {{
+    background: linear-gradient(180deg, #FFF5C0 0%, #FFD86A 42%, #F4A600 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 0 16px rgba(244, 180, 0, 0.48));
   }}
   .headline-sub {{
-    font-size: 30px; letter-spacing: 1.2px; color: #E8F6FF;
-    text-shadow: 0 3px 12px rgba(0,0,0,0.78), 0 0 18px rgba(45,155,240,0.48);
-    opacity: 0.96;
+    font-family: 'DMSans', sans-serif; font-weight: 700;
+    font-size: 27px; letter-spacing: 1.4px; color: #EAF6FF;
+    padding: 7px 26px;
+    background: linear-gradient(90deg, rgba(6, 18, 40, 0.0), rgba(6, 18, 40, 0.74) 18%, rgba(6, 18, 40, 0.74) 82%, rgba(6, 18, 40, 0.0));
+    border-top: 1px solid rgba(45, 155, 240, 0.34);
+    border-bottom: 1px solid rgba(45, 155, 240, 0.34);
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.92);
   }}
 
   /* Panel D — Retail US Stacked Price-Tag Numeric Lockup */
@@ -417,16 +470,14 @@ def build_common_css(font_uri: str, has_fg: bool, hero_offset_y: int = 0, scrim_
     filter: drop-shadow(0 0 6px #00D4FF) drop-shadow(0 2px 4px rgba(0,0,0,0.85));
   }}
   .us-unit {{
+    font-family: 'KanitBlkI', 'Audiowide', sans-serif; font-weight: 900;
     color: #FFD86A; letter-spacing: 0.8px; line-height: 1;
-    padding: 4px 9px 3px;
+    padding: 4px 10px 3px;
     background: linear-gradient(135deg, rgba(16, 36, 74, 0.95), rgba(8, 17, 36, 0.98));
     border: 1.5px solid #F4B400; border-radius: 7px;
-    transform: skewX(-10deg);
+    transform: skewX(-4deg);
     text-shadow: 0 0 10px rgba(244, 180, 0, 0.72);
     box-shadow: 0 6px 14px rgba(0, 0, 0, 0.58);
-  }}
-  .us-unit-solo {{
-    position: relative; z-index: 7; margin-left: 7px; margin-top: 4px; align-self: flex-start;
   }}
 
   /* 2.5D foreground character cutout */
@@ -464,7 +515,9 @@ def build_common_css(font_uri: str, has_fg: bool, hero_offset_y: int = 0, scrim_
     display: flex; align-items: center; gap: 24px; padding: 10px 30px;
     background: rgba(8, 18, 40, 0.88);
     border: 1.5px solid rgba(45, 155, 240, 0.58);
-    border-radius: 999px; font-size: 17.5px; letter-spacing: 1px;
+    border-radius: 999px;
+    font-family: 'DMSans', sans-serif; font-weight: 700;
+    font-size: 19px; letter-spacing: 0.8px;
     color: #E6F6FF;
   }}
   .trust-dot {{ color: #F4B400; }}
@@ -475,6 +528,8 @@ def build_common_css(font_uri: str, has_fg: bool, hero_offset_y: int = 0, scrim_
 def build_3tier_html(game, items, keyart_abs, fg_abs, headline, subheadline="Top up beres, tinggal gas.", hero_offset_y: int = 0, scrim_mode: str = "default") -> str:
     logo_uri = require_asset("assets/brand/akungame_logo_transparent.png")
     font_uri = require_asset("assets/brand/fonts/Audiowide-Regular.ttf")
+    kanit_uri = require_asset("assets/brand/fonts/Kanit-BlackItalic.ttf")
+    dmsans_uri = require_asset("assets/brand/fonts/DMSans-Bold.ttf")
     cta_gold_uri = require_asset("assets/cta/cta_gas_main_gold.png")
     domain_gold_uri = require_asset("assets/cta/domain_banner_gold.png")
     accent_slashes_uri = require_asset("assets/brand/icons/accent_slashes.png")
@@ -506,7 +561,7 @@ def build_3tier_html(game, items, keyart_abs, fg_abs, headline, subheadline="Top
     return f"""<!DOCTYPE html>
 <html lang="id"><head><meta charset="utf-8"/>
 <style>
-{build_common_css(font_uri, bool(fg_abs), hero_offset_y, scrim_mode)}
+{build_common_css(font_uri, kanit_uri, dmsans_uri, bool(fg_abs), hero_offset_y, scrim_mode)}
   /* FRAMELESS FLOATING 3-TIER SHOWCASE (NO HEAVY BOXES!) */
   .tiers-stage {{
     position: absolute; top: 368px; left: 48px; right: 48px;
@@ -575,7 +630,7 @@ def build_3tier_html(game, items, keyart_abs, fg_abs, headline, subheadline="Top
     {game_logo_html(game)}
   </div>
   <div class="zone-headline">
-    <div class="headline-text">{split_headline(headline)}</div>
+    {headline_stack_html(headline)}
     <div class="headline-sub">{subheadline}</div>
   </div>
   <div class="tiers-stage">{"".join(cols_html)}</div>
@@ -600,6 +655,8 @@ def build_3tier_html(game, items, keyart_abs, fg_abs, headline, subheadline="Top
 def build_hero_html(game, item, keyart_abs, fg_abs, headline, subheadline="Top up beres, tinggal gas.", hero_offset_y: int = 0, scrim_mode: str = "default") -> str:
     logo_uri = require_asset("assets/brand/akungame_logo_transparent.png")
     font_uri = require_asset("assets/brand/fonts/Audiowide-Regular.ttf")
+    kanit_uri = require_asset("assets/brand/fonts/Kanit-BlackItalic.ttf")
+    dmsans_uri = require_asset("assets/brand/fonts/DMSans-Bold.ttf")
     cta_gold_uri = require_asset("assets/cta/cta_gas_main_gold.png")
     domain_gold_uri = require_asset("assets/cta/domain_banner_gold.png")
     accent_slashes_uri = require_asset("assets/brand/icons/accent_slashes.png")
@@ -613,7 +670,7 @@ def build_hero_html(game, item, keyart_abs, fg_abs, headline, subheadline="Top u
     return f"""<!DOCTYPE html>
 <html lang="id"><head><meta charset="utf-8"/>
 <style>
-{build_common_css(font_uri, bool(fg_abs), hero_offset_y, scrim_mode)}
+{build_common_css(font_uri, kanit_uri, dmsans_uri, bool(fg_abs), hero_offset_y, scrim_mode)}
   .hero-stage {{
     position: absolute; top: 378px; left: 72px; right: 72px; height: 390px;
     display: flex; align-items: center; justify-content: center; gap: 64px;
@@ -662,7 +719,7 @@ def build_hero_html(game, item, keyart_abs, fg_abs, headline, subheadline="Top u
     {game_logo_html(game)}
   </div>
   <div class="zone-headline">
-    <div class="headline-text">{split_headline(headline)}</div>
+    {headline_stack_html(headline)}
     <div class="headline-sub">{subheadline}</div>
   </div>
   <div class="hero-stage">

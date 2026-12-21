@@ -135,6 +135,8 @@ def main():
         ("assets/brand/akungame_logo_transparent.png", "Official Logo Transparent PNG"),
         ("assets/brand/akungame_icon_mark.png", "Official AG Icon Mark"),
         ("assets/brand/fonts/Audiowide-Regular.ttf", "Brand Display Font (Audiowide OFL)"),
+        ("assets/brand/fonts/Kanit-BlackItalic.ttf", "Headline Display Font (Kanit Black Italic 900 OFL)"),
+        ("assets/brand/fonts/DMSans-Bold.ttf", "Subheadline & UI Font (DM Sans Bold 700 OFL)"),
         ("assets/brand/hud_frame_wide.png", "HUD Frame Wide"),
         ("assets/cta/cta_gas_main_gold.png", "CTA Gas Main Gold"),
         ("assets/cta/cta_gas_main_blue.png", "CTA Gas Main Blue"),
@@ -152,9 +154,18 @@ def main():
     else:
         print("✅ Found: Numeric sprites 0–9 (content-gen/assets/numbers/0..9.png)")
 
-    # 8. Check 4 Main Game Asset Kits (Official Logo + 3D Item Tiers)
-    main_games = ["mobile-legends", "free-fire", "honor-of-kings", "valorant"]
-    for gslug in main_games:
+    # 8. Check All 8 Game Asset Kits (Official Logo + 3D Item Tiers)
+    all_games = [
+        "mobile-legends",
+        "free-fire",
+        "honor-of-kings",
+        "valorant",
+        "dragon-nest-m-classic",
+        "point-blank",
+        "perfect-world-2",
+        "pubg-mobile-lite",
+    ]
+    for gslug in all_games:
         for fname in ["logo.png", "tier_1.png", "tier_2.png", "tier_3.png"]:
             success &= check_file(os.path.join(SKILL_DIR, "assets", "games", gslug, fname), f"Game Asset {gslug}/{fname}")
 

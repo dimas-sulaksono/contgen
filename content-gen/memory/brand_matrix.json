@@ -13,7 +13,7 @@
       "game_name": "Mobile Legends",
       "game_slug": "mobile-legends",
       "source_url": "https://akungame.id/topup/mobile-legends",
-      "fetched_at": "2026-12-21T11:07:09+07:00",
+      "fetched_at": "2026-12-21T13:58:03+07:00",
       "data_quality": "verified",
       "sold_count": 2
     },
@@ -24,7 +24,7 @@
       "game_name": "Dragon Nest M Classic",
       "game_slug": "dragon-nest-m-classic",
       "source_url": "https://akungame.id/topup/dragon-nest-m-classic",
-      "fetched_at": "2026-12-21T11:07:09+07:00",
+      "fetched_at": "2026-12-21T13:58:13+07:00",
       "data_quality": "verified",
       "sold_count": 0
     },
@@ -35,7 +35,7 @@
       "game_name": "Free Fire",
       "game_slug": "free-fire",
       "source_url": "https://akungame.id/topup/free-fire",
-      "fetched_at": "2026-12-21T11:07:09+07:00",
+      "fetched_at": "2026-12-21T13:58:06+07:00",
       "data_quality": "verified",
       "sold_count": 0
     },
@@ -46,7 +46,7 @@
       "game_name": "Honor Of Kings",
       "game_slug": "honor-of-kings",
       "source_url": "https://akungame.id/topup/honor-of-kings",
-      "fetched_at": "2026-12-21T12:23:53+07:00",
+      "fetched_at": "2026-12-21T13:58:08+07:00",
       "data_quality": "verified",
       "sold_count": 0
     },
@@ -57,7 +57,7 @@
       "game_name": "Mobile Legends",
       "game_slug": "mobile-legends",
       "source_url": "https://akungame.id/topup/mobile-legends",
-      "fetched_at": "2026-12-21T11:07:09+07:00",
+      "fetched_at": "2026-12-21T13:58:03+07:00",
       "data_quality": "verified",
       "sold_count": 0
     },
@@ -68,7 +68,7 @@
       "game_name": "Perfect World 2",
       "game_slug": "perfect-world-2",
       "source_url": "https://akungame.id/topup/perfect-world-2",
-      "fetched_at": "2026-12-21T11:07:09+07:00",
+      "fetched_at": "2026-12-21T13:58:18+07:00",
       "data_quality": "verified",
       "sold_count": 0
     },
@@ -79,7 +79,7 @@
       "game_name": "Point Blank",
       "game_slug": "point-blank",
       "source_url": "https://akungame.id/topup/point-blank",
-      "fetched_at": "2026-12-21T11:07:09+07:00",
+      "fetched_at": "2026-12-21T13:58:16+07:00",
       "data_quality": "verified",
       "sold_count": 0
     },
@@ -90,7 +90,7 @@
       "game_name": "Pubg Mobile Lite",
       "game_slug": "pubg-mobile-lite",
       "source_url": "https://akungame.id/topup/pubg-mobile-lite",
-      "fetched_at": "2026-12-21T11:07:09+07:00",
+      "fetched_at": "2026-12-21T13:58:21+07:00",
       "data_quality": "verified",
       "sold_count": 0
     }
@@ -104,7 +104,7 @@
       "image_url": "https://api.akunmu.net/storage/topup-games/image/image-YGXD-222767.png",
       "starting_price_idr": 13400,
       "source_url": "https://akungame.id/topup/dragon-nest-m-classic",
-      "fetched_at": "2026-12-21T11:07:09+07:00",
+      "fetched_at": "2026-12-21T13:58:13+07:00",
       "data_quality": "verified",
       "needs_zone_id": true,
       "denominations": [
@@ -185,7 +185,7 @@
       "image_url": "https://api.akunmu.net/storage/topup-games/image/image-SIWI-988407.jpg",
       "starting_price_idr": 3000,
       "source_url": "https://akungame.id/topup/free-fire",
-      "fetched_at": "2026-12-21T11:07:09+07:00",
+      "fetched_at": "2026-12-21T13:58:06+07:00",
       "data_quality": "verified",
       "needs_zone_id": false,
       "denominations": [
@@ -266,7 +266,7 @@
       "image_url": "https://api.akunmu.net/storage/topup-games/image/image-NQQV-778436.jpg",
       "starting_price_idr": 8200,
       "source_url": "https://akungame.id/topup/honor-of-kings",
-      "fetched_at": "2026-12-21T12:23:53+07:00",
+      "fetched_at": "2026-12-21T13:58:08+07:00",
       "data_quality": "verified",
       "needs_zone_id": false,
       "denominations": [
@@ -329,7 +329,7 @@
       "image_url": "https://api.akunmu.net/storage/topup-games/image/image-ESWV-635265.png",
       "starting_price_idr": 2700,
       "source_url": "https://akungame.id/topup/mobile-legends",
-      "fetched_at": "2026-12-21T11:07:09+07:00",
+      "fetched_at": "2026-12-21T13:58:03+07:00",
       "data_quality": "verified",
       "needs_zone_id": true,
       "denominations": [
@@ -428,7 +428,7 @@
       "image_url": "https://api.akunmu.net/storage/topup-games/image/image-SGRQ-595407.webp",
       "starting_price_idr": 15900,
       "source_url": "https://akungame.id/topup/perfect-world-2",
-      "fetched_at": "2026-12-21T11:07:09+07:00",
+      "fetched_at": "2026-12-21T13:58:18+07:00",
       "data_quality": "verified",
       "needs_zone_id": false,
       "denominations": [
@@ -479,7 +479,7 @@
       "image_url": "https://api.akunmu.net/storage/topup-games/image/image-EWOO-666857.webp",
       "starting_price_idr": 10700,
       "source_url": "https://akungame.id/topup/point-blank",
-      "fetched_at": "2026-12-21T11:07:09+07:00",
+      "fetched_at": "2026-12-21T13:58:16+07:00",
       "data_quality": "verified",
       "needs_zone_id": false,
       "denominations": [
@@ -536,7 +536,7 @@
       "image_url": "https://api.akunmu.net/storage/topup-games/image/image-NGGR-118280.jpg",
       "starting_price_idr": 7000,
       "source_url": "https://akungame.id/topup/pubg-mobile-lite",
-      "fetched_at": "2026-12-21T11:07:09+07:00",
+      "fetched_at": "2026-12-21T13:58:21+07:00",
       "data_quality": "verified",
       "needs_zone_id": false,
       "denominations": [
@@ -569,7 +569,7 @@
       "image_url": "https://api.akunmu.net/storage/topup-games/image/image-YWKM-173766.jpg",
       "starting_price_idr": 108800,
       "source_url": "https://akungame.id/topup/valorant",
-      "fetched_at": "2026-12-21T11:07:37+07:00",
+      "fetched_at": "2026-12-21T13:58:11+07:00",
       "data_quality": "verified",
       "needs_zone_id": false,
       "denominations": [
