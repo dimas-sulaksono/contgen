@@ -180,6 +180,46 @@ class TelegramClient:
         return self.call_json("editMessageReplyMarkup", payload)
 
 
+def build_main_keyboard() -> dict:
+    """Persistent custom reply keyboard for quick one-tap access inside Telegram."""
+    return {
+        "keyboard": [
+            [{"text": "🎮 Daftar Game"}, {"text": "📊 Cek Kuota"}],
+            [{"text": "🔥 Free Fire"}, {"text": "⚔️ MLBB"}],
+            [{"text": "🎯 Valorant"}, {"text": "👑 Honor of Kings"}],
+            [{"text": "🆔 Cek My ID"}, {"text": "ℹ️ Bantuan"}],
+        ],
+        "resize_keyboard": True,
+        "is_persistent": True,
+        "input_field_placeholder": "Pilih menu atau ketik /poster <slug> [tema]",
+    }
+
+
+def build_games_inline_keyboard() -> dict:
+    """Inline shortcut buttons for all 8 games (one-tap AI poster generation)."""
+    slugs = list(GAME_PROFILES.keys())
+    rows = []
+    for i in range(0, len(slugs), 2):
+        row = [
+            {"text": f"🎨 {GAME_PROFILES[s]['name']}", "callback_data": f"quick:{s}"}
+            for s in slugs[i : i + 2]
+        ]
+        rows.append(row)
+    return {"inline_keyboard": rows}
+
+
+MENU_ALIASES = {
+    "🎮 Daftar Game": "/games",
+    "📊 Cek Kuota": "/quota",
+    "🔥 Free Fire": "/poster free-fire",
+    "⚔️ MLBB": "/poster mobile-legends",
+    "🎯 Valorant": "/poster valorant",
+    "👑 Honor of Kings": "/poster honor-of-kings",
+    "🆔 Cek My ID": "/myid",
+    "ℹ️ Bantuan": "/help",
+}
+
+
 def build_job_keyboard(job_id: str) -> dict:
     return {
         "inline_keyboard": [
@@ -328,37 +368,70 @@ def parse_poster_command(text: str) -> tuple[str, str | None, bool]:
 def handle_message(tg: TelegramClient, msg: dict, allowed_users: set[int], allowed_chats: set[int]):
     user = msg.get("from") or {}
     uid = int(user.get("id", 0))
+    uname = user.get("username") or "-"
     chat = msg.get("chat") or {}
     cid = int(chat.get("id", 0))
-    text = (msg.get("text") or "").strip()
+    chat_type = chat.get("type", "unknown")
+    raw_text = (msg.get("text") or "").strip()
+    text = MENU_ALIASES.get(raw_text, raw_text)
     if not text.startswith("/"):
+        return
+
+    cmd = text.split()[0].split("@")[0].lower()
+
+    # /myid is intentionally open to anyone so new teammates can easily grab their ID for whitelisting.
+    # It exposes ONLY the sender's own Telegram IDs (never runs API/Docker/reads repo files).
+    if cmd == "/myid":
+        role_note = "✅ Sudah di whitelist" if (not allowed_users or uid in allowed_users) else "🔒 Belum di whitelist (kirim ID ini ke admin)"
+        tg.send_message(
+            cid,
+            f"🆔 Info Akun Telegram Kamu\n"
+            f"• User ID: {uid}\n"
+            f"• Username: @{uname if uname != '-' else '-'}\n"
+            f"• Chat ID: {cid} ({chat_type})\n"
+            f"• Status: {role_note}",
+            reply_markup=build_main_keyboard() if (not allowed_users or uid in allowed_users) else None,
+        )
         return
 
     if allowed_chats and cid not in allowed_chats:
         print(f"[DENY chat] chat_id={cid} user_id={uid}", flush=True)
         return
     if allowed_users and uid not in allowed_users:
-        print(f"[DENY user] user_id={uid} chat_id={cid} username={user.get('username')}", flush=True)
+        print(f"[DENY user] user_id={uid} chat_id={cid} username={uname}", flush=True)
         return
 
-    cmd = text.split()[0].split("@")[0].lower()
     if cmd in ("/start", "/help"):
         tg.send_message(
             cid,
             "Akunmu Game Bot (Tahap 1 — Review Telegram)\n\n"
-            "/games — daftar 8 game & slug\n"
+            "Gunakan tombol menu di bawah atau ketik:\n"
+            "/games — daftar 8 game (1-tap inline button)\n"
             "/poster <slug> [tema] — generate key art Gemini + poster live + caption + QA\n"
             "/poster <slug> --existing [tema] — pakai key art existing (0 biaya API)\n"
-            "/quota — cek kuota key art harian & sisa disk VPS\n\n"
+            "/quota — cek kuota key art harian & sisa disk VPS\n"
+            "/myid — cek User ID & Chat ID (bisa dipakai user baru)\n\n"
             "Setelah klik Approve, bot kirim PNG full-res 1440×1800 + caption siap upload IG.",
+            reply_markup=build_main_keyboard(),
         )
     elif cmd == "/games":
-        lines = [f"- `{slug}` ({p['name']})" for slug, p in GAME_PROFILES.items()]
-        tg.send_message(cid, "Daftar game tersedia:\n" + "\n".join(lines) + "\n\nContoh:\n/poster mlbb\n/poster free-fire Winterlands 2026")
+        lines = [f"• {p['name']} (`{slug}`)" for slug, p in GAME_PROFILES.items()]
+        tg.send_message(
+            cid,
+            "Daftar 8 game tersedia:\n"
+            + "\n".join(lines)
+            + "\n\nTap tombol di bawah untuk langsung generate poster (AI key art + harga live), "
+            "atau ketik:\n/poster <slug> <tema>\n/poster <slug> --existing",
+            reply_markup=build_games_inline_keyboard(),
+        )
     elif cmd == "/quota":
         limit = int(os.environ.get("KEYART_DAILY_LIMIT", "10"))
         used = read_quota_usage()
-        tg.send_message(cid, f"Kuota key art hari ini: {used}/{limit}\nDisk VPS: {format_disk_free()}")
+        tg.send_message(
+            cid,
+            f"📊 Status Bot\n• Kuota key art hari ini: {used}/{limit}\n• Disk VPS: {format_disk_free()}",
+            reply_markup=build_main_keyboard(),
+        )
     elif cmd == "/poster":
         try:
             slug, theme, use_ai = parse_poster_command(text)
@@ -374,14 +447,14 @@ def handle_message(tg: TelegramClient, msg: dict, allowed_users: set[int], allow
                 slug = "perfect-world-2"
             elif slug == "dnm":
                 slug = "dragon-nest-m-classic"
-            tg.send_message(cid, f"⏳ Lagi proses `{slug}` ({'AI key art + live sync' if use_ai else 'key art existing + live sync'})...")
+            tg.send_message(cid, f"⏳ Lagi proses {slug} ({'AI key art + live sync' if use_ai else 'key art existing + live sync'})...")
             job = run_pipeline(slug, theme, use_ai_keyart=use_ai)
             send_job_preview(tg, cid, job)
         except Exception as exc:
             tg.send_message(cid, f"❌ Gagal: {str(exc)[:500]}")
 
 
-def handle_callback(tg: TelegramClient, cb: dict, approvers: set[int]):
+def handle_callback(tg: TelegramClient, cb: dict, allowed_users: set[int], approvers: set[int]):
     cb_id = cb["id"]
     user = cb.get("from") or {}
     uid = int(user.get("id", 0))
@@ -394,7 +467,25 @@ def handle_callback(tg: TelegramClient, cb: dict, approvers: set[int]):
     if ":" not in data:
         tg.answer_callback(cb_id, "Aksi tidak valid.")
         return
-    action, job_id = data.split(":", 1)
+    action, arg = data.split(":", 1)
+
+    if action == "quick":
+        if allowed_users and uid not in allowed_users:
+            tg.answer_callback(cb_id, "Kamu belum ada di whitelist.", show_alert=True)
+            return
+        if arg not in GAME_PROFILES:
+            tg.answer_callback(cb_id, "Game tidak valid.")
+            return
+        tg.answer_callback(cb_id, f"Memproses {GAME_PROFILES[arg]['name']}...")
+        tg.send_message(cid, f"⏳ Lagi proses {arg} (AI key art + live sync)...")
+        try:
+            job = run_pipeline(arg, theme=None, use_ai_keyart=True)
+            send_job_preview(tg, cid, job)
+        except Exception as exc:
+            tg.send_message(cid, f"❌ Gagal: {str(exc)[:500]}")
+        return
+
+    job_id = arg
     job = load_job(job_id)
     if not job:
         tg.answer_callback(cb_id, "Job sudah kedaluwarsa/dihapus.", show_alert=True)
@@ -436,7 +527,9 @@ def run_self_test():
         print(f"  ✅ {slug}: refs={len(dr['refs'])}, fallback={os.path.basename(fb)}, model={dr['model']}")
     assert parse_poster_command("/poster free-fire Winterlands 2026") == ("free-fire", "Winterlands 2026", True)
     assert parse_poster_command("/poster mlbb --existing") == ("mlbb", None, False)
-    print("  ✅ Command parser OK")
+    assert MENU_ALIASES["🆔 Cek My ID"] == "/myid"
+    assert len(build_games_inline_keyboard()["inline_keyboard"]) == 4
+    print("  ✅ Command parser & custom keyboard OK")
     print(f"  ✅ Disk status: {format_disk_free()}")
     print("🎉 SELF-TEST PASSED!")
 
@@ -481,7 +574,7 @@ def main():
                 if "message" in upd:
                     handle_message(tg, upd["message"], allowed_users, allowed_chats)
                 elif "callback_query" in upd:
-                    handle_callback(tg, upd["callback_query"], approvers)
+                    handle_callback(tg, upd["callback_query"], allowed_users, approvers)
         except KeyboardInterrupt:
             print("👋 Bot stopped.")
             break
