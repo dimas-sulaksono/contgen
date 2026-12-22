@@ -125,6 +125,7 @@ def main():
     success &= check_file(os.path.join(SKILL_DIR, "scripts", "generate_caption.py"), "IG Caption Generator (Template + Optional LLM)")
     success &= check_file(os.path.join(SKILL_DIR, "scripts", "check_caption.py"), "IG Caption Quality Gate Validator")
     success &= check_file(os.path.join(SKILL_DIR, "scripts", "generate_keyart.py"), "Gemini Cloud Key Art Generator")
+    success &= check_file(os.path.join(SKILL_DIR, "scripts", "keyart_bank.py"), "Key Art Bank & Cooldown Registry")
     success &= check_file(os.path.join(SKILL_DIR, "scripts", "telegram_bot.py"), "Telegram Bot Orchestrator (Stage 1 MVP)")
     success &= check_file(os.path.join(SKILL_DIR, "scripts", "cutout_foreground.swift"), "Optional macOS Vision Cutout Helper")
     success &= check_file(os.path.join(BASE_DIR, "Dockerfile"), "Deterministic Render Dockerfile")

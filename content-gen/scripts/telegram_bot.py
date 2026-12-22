@@ -37,6 +37,33 @@ KEYART_DIR = os.path.join(SKILL_DIR, "assets", "keyarts")
 if SCRIPT_DIR not in sys.path:
     sys.path.insert(0, SCRIPT_DIR)
 from generate_keyart import GAME_PROFILES, generate_keyart, read_quota_usage  # noqa: E402
+from keyart_bank import (  # noqa: E402
+    add_keyart,
+    compute_status,
+    default_cooldown_days,
+    format_bank_summary,
+    get_entry,
+    mark_posted,
+    select_next_keyart,
+)
+
+SLUG_ALIASES = {
+    "mlbb": "mobile-legends",
+    "ff": "free-fire",
+    "hok": "honor-of-kings",
+    "pb": "point-blank",
+    "pw2": "perfect-world-2",
+    "dnm": "dragon-nest-m-classic",
+}
+
+
+def normalize_slug(raw: str) -> str:
+    s = raw.strip().lower()
+    return SLUG_ALIASES.get(s, s)
+
+
+def auto_ai_enabled() -> bool:
+    return os.environ.get("AUTO_AI_KEYART", "false").strip().lower() in ("1", "true", "yes")
 
 
 def load_dotenv(path: str):
@@ -122,7 +149,16 @@ def encode_multipart(fields: dict[str, str], files: dict[str, str]) -> tuple[byt
 
 class TelegramClient:
     def __init__(self, token: str):
+        self.token = token
         self.base = f"https://api.telegram.org/bot{token}"
+        self.file_base = f"https://api.telegram.org/file/bot{token}"
+
+    def download_file(self, file_id: str, timeout: int = 60) -> tuple[bytes, str]:
+        info = self.call_json("getFile", {"file_id": file_id}, timeout=30)
+        file_path = info["result"]["file_path"]
+        ext = os.path.splitext(file_path)[1].lower().lstrip(".") or "jpg"
+        with urllib.request.urlopen(f"{self.file_base}/{file_path}", timeout=timeout) as resp:
+            return resp.read(), ext
 
     def call_json(self, method: str, payload: dict, timeout: int = 45) -> dict:
         req = urllib.request.Request(
@@ -184,19 +220,19 @@ def build_main_keyboard() -> dict:
     """Persistent custom reply keyboard for quick one-tap access inside Telegram."""
     return {
         "keyboard": [
-            [{"text": "🎮 Daftar Game"}, {"text": "📊 Cek Kuota"}],
+            [{"text": "🎮 Daftar Game"}, {"text": "🗂 Bank Key Art"}],
             [{"text": "🔥 Free Fire"}, {"text": "⚔️ MLBB"}],
             [{"text": "🎯 Valorant"}, {"text": "👑 Honor of Kings"}],
-            [{"text": "🆔 Cek My ID"}, {"text": "ℹ️ Bantuan"}],
+            [{"text": "📊 Cek Kuota"}, {"text": "🆔 Cek My ID"}],
         ],
         "resize_keyboard": True,
         "is_persistent": True,
-        "input_field_placeholder": "Pilih menu atau ketik /poster <slug> [tema]",
+        "input_field_placeholder": "Pilih menu, kirim /poster <slug>, atau upload /addkeyart",
     }
 
 
 def build_games_inline_keyboard() -> dict:
-    """Inline shortcut buttons for all 8 games (one-tap AI poster generation)."""
+    """Inline shortcut buttons for all 8 games (respects AUTO_AI_KEYART mode)."""
     slugs = list(GAME_PROFILES.keys())
     rows = []
     for i in range(0, len(slugs), 2):
@@ -210,6 +246,7 @@ def build_games_inline_keyboard() -> dict:
 
 MENU_ALIASES = {
     "🎮 Daftar Game": "/games",
+    "🗂 Bank Key Art": "/bank",
     "📊 Cek Kuota": "/quota",
     "🔥 Free Fire": "/poster free-fire",
     "⚔️ MLBB": "/poster mobile-legends",
@@ -235,7 +272,14 @@ def build_job_keyboard(job_id: str) -> dict:
     }
 
 
-def run_pipeline(game_slug: str, theme: str | None, use_ai_keyart: bool, job_id: str | None = None, strict_ai: bool = False) -> dict:
+def run_pipeline(
+    game_slug: str,
+    theme: str | None,
+    use_ai_keyart: bool,
+    job_id: str | None = None,
+    strict_ai: bool = False,
+    allow_cooldown: bool = False,
+) -> dict:
     if game_slug not in GAME_PROFILES:
         raise ValueError(f"Game '{game_slug}' tidak dikenal. Ketik /games untuk daftar slug.")
     profile = GAME_PROFILES[game_slug]
@@ -247,10 +291,11 @@ def run_pipeline(game_slug: str, theme: str | None, use_ai_keyart: bool, job_id:
     caption_path = os.path.join(jdir, f"{game_slug}_{jid}.caption.txt")
     ai_keyart_path = os.path.join(jdir, f"{game_slug}_keyart.png")
 
-    keyart_source = "existing"
-    keyart_note = "Key art existing (0 biaya API)."
+    keyart_id = None
+    keyart_source = "bank"
+    keyart_note = ""
     ai_error = None
-    keyart_path = os.path.join(KEYART_DIR, profile["fallback_keyart"])
+    keyart_path = ""
 
     if use_ai_keyart:
         try:
@@ -265,7 +310,29 @@ def run_pipeline(game_slug: str, theme: str | None, use_ai_keyart: bool, job_id:
             if strict_ai:
                 raise RuntimeError(ai_error) from exc
             keyart_source = "existing_fallback"
-            keyart_note = f"⚠️ AI key art GAGAL → pakai fallback existing."
+            keyart_note = "⚠️ AI key art GAGAL → pakai fallback bank/existing."
+            bank_entry = select_next_keyart(game_slug, allow_cooldown=True)
+            if bank_entry:
+                keyart_id = bank_entry["id"]
+                keyart_path = bank_entry["file_path"]
+            else:
+                keyart_path = os.path.join(KEYART_DIR, profile["fallback_keyart"])
+    else:
+        bank_entry = select_next_keyart(game_slug, allow_cooldown=allow_cooldown)
+        if not bank_entry:
+            summary = format_bank_summary(game_slug)
+            raise RuntimeError(
+                f"Tidak ada key art READY untuk '{game_slug}'!\n\n{summary}\n\n"
+                f"Upload key art baru dengan mengirim gambar (Document) + caption:\n"
+                f"/addkeyart {game_slug} evergreen\n"
+                f"atau paksa pakai aset cooldown dengan:\n"
+                f"/poster {game_slug} --force-existing"
+            )
+        code, status_label = compute_status(bank_entry)
+        keyart_id = bank_entry["id"]
+        keyart_path = bank_entry["file_path"]
+        keyart_source = f"bank:{keyart_id}"
+        keyart_note = f"Bank {keyart_id} [{bank_entry['type']}] — {status_label}"
 
     items_csv = ",".join(profile["items"])
     compose_cmd = [
@@ -281,7 +348,7 @@ def run_pipeline(game_slug: str, theme: str | None, use_ai_keyart: bool, job_id:
         "--hero-offset-y", str(profile["hero_offset_y"]),
         "--out", poster_path,
     ]
-    if keyart_source.startswith("gemini:") or game_slug != "mobile-legends":
+    if not (game_slug == "mobile-legends" and os.path.basename(keyart_path) == "mlbb_lesley_keyart.jpg"):
         compose_cmd.append("--no-cutout")
 
     comp_res = subprocess.run(compose_cmd, capture_output=True, text=True, timeout=120)
@@ -313,6 +380,7 @@ def run_pipeline(game_slug: str, theme: str | None, use_ai_keyart: bool, job_id:
         "game": game_slug,
         "game_name": profile["name"],
         "theme": theme,
+        "keyart_id": keyart_id,
         "keyart_source": keyart_source,
         "keyart_note": keyart_note,
         "ai_error": ai_error,
@@ -345,8 +413,8 @@ def send_job_preview(tg: TelegramClient, chat_id: int, job: dict):
 
 def handle_approve(tg: TelegramClient, chat_id: int, job: dict, approver_name: str):
     """
-    Stage 1: Deliver full-res PNG document + copy-paste caption.
-    Stage 2 (future): Plug Instagram Graph API publisher here once IG Business + FB Page are ready.
+    Stage 1: Deliver full-res PNG document + copy-paste caption + 'Sudah Upload IG' cooldown button.
+    Stage 2 (future): Plug Instagram Graph API publisher here once Meta App is ready.
     """
     job["status"] = "approved"
     job["approved_by"] = approver_name
@@ -358,24 +426,90 @@ def handle_approve(tg: TelegramClient, chat_id: int, job: dict, approver_name: s
         job["poster_path"],
         caption=f"✅ APPROVED oleh {approver_name} — PNG full-res 1440×1800 siap upload IG.",
     )
-    tg.send_message(chat_id, job["caption_text"])
+    markup = None
+    if job.get("keyart_id"):
+        markup = {
+            "inline_keyboard": [
+                [{"text": "✅ Sudah Upload IG (Mulai Cooldown)", "callback_data": f"posted:{job['id']}"}],
+            ]
+        }
+    tg.send_message(chat_id, job["caption_text"], reply_markup=markup)
 
 
-def parse_poster_command(text: str) -> tuple[str, str | None, bool]:
-    """Parse '/poster <slug> [--existing] [tema...]'."""
+def parse_poster_command(text: str) -> tuple[str, str | None, bool, bool]:
+    """Parse '/poster <slug> [--ai|--existing|--force-existing] [tema...]'."""
     tokens = text.strip().split()
     if len(tokens) < 2:
         raise ValueError("Format: /poster <slug> [tema opsional]\nContoh: /poster free-fire Winterlands 2026")
-    slug = tokens[1].lower()
-    use_existing = False
+    slug = normalize_slug(tokens[1])
+    use_ai = auto_ai_enabled()
+    allow_cooldown = False
     rest = []
     for tok in tokens[2:]:
         if tok == "--existing":
-            use_existing = True
+            use_ai = False
+        elif tok == "--force-existing":
+            use_ai = False
+            allow_cooldown = True
+        elif tok == "--ai":
+            use_ai = True
         else:
             rest.append(tok)
     theme = " ".join(rest).strip() or None
-    return slug, theme, not use_existing
+    return slug, theme, use_ai, allow_cooldown
+
+
+def extract_media_file_id(msg: dict) -> str | None:
+    """Return Telegram file_id from document or largest photo on message (or replied message)."""
+    for candidate in (msg, msg.get("reply_to_message") or {}):
+        doc = candidate.get("document")
+        if doc and doc.get("file_id"):
+            mime = (doc.get("mime_type") or "").lower()
+            if not mime or mime.startswith("image/"):
+                return doc["file_id"]
+        photos = candidate.get("photo")
+        if photos:
+            return photos[-1]["file_id"]
+    return None
+
+
+def handle_addkeyart(tg: TelegramClient, msg: dict, cid: int, text: str, uname: str):
+    tokens = text.strip().split()
+    if len(tokens) < 2:
+        tg.send_message(
+            cid,
+            "Format upload key art ke bank:\n"
+            "Kirim gambar (disarankan sebagai Document) dengan caption:\n"
+            "• /addkeyart <slug> evergreen\n"
+            "• /addkeyart <slug> event YYYY-MM-DD",
+        )
+        return
+    slug = normalize_slug(tokens[1])
+    if slug not in GAME_PROFILES:
+        tg.send_message(cid, f"❌ Slug '{slug}' tidak dikenal. Ketik /games untuk daftar slug.")
+        return
+    ka_type = tokens[2].lower() if len(tokens) >= 3 else "evergreen"
+    expires_at = tokens[3] if len(tokens) >= 4 else None
+    file_id = extract_media_file_id(msg)
+    if not file_id:
+        tg.send_message(cid, "❌ Tidak ada gambar terdeteksi. Kirim foto/Document dengan caption /addkeyart, atau reply ke gambar yang sudah dikirim.")
+        return
+    try:
+        data, ext = tg.download_file(file_id)
+        entry = add_keyart(slug=slug, data=data, ext=ext, ka_type=ka_type, expires_at=expires_at, added_by=uname)
+        _, status_label = compute_status(entry)
+        tg.send_message(
+            cid,
+            f"✅ Key art ditambahkan ke bank!\n"
+            f"• ID: {entry['id']}\n"
+            f"• Game: {slug}\n"
+            f"• Tipe: {entry['type']}\n"
+            f"• Status: {status_label}\n"
+            f"• Ukuran: {len(data) / 1024:.0f} KB\n"
+            f"• Disk VPS: {format_disk_free()}",
+        )
+    except Exception as exc:
+        tg.send_message(cid, f"❌ Gagal simpan key art: {str(exc)[:400]}")
 
 
 def handle_message(tg: TelegramClient, msg: dict, allowed_users: set[int], allowed_chats: set[int]):
@@ -385,7 +519,7 @@ def handle_message(tg: TelegramClient, msg: dict, allowed_users: set[int], allow
     chat = msg.get("chat") or {}
     cid = int(chat.get("id", 0))
     chat_type = chat.get("type", "unknown")
-    raw_text = (msg.get("text") or "").strip()
+    raw_text = (msg.get("text") or msg.get("caption") or "").strip()
     text = MENU_ALIASES.get(raw_text, raw_text)
     if not text.startswith("/"):
         return
@@ -415,56 +549,61 @@ def handle_message(tg: TelegramClient, msg: dict, allowed_users: set[int], allow
         return
 
     if cmd in ("/start", "/help"):
+        mode_lbl = "AI otomatis (Gemini)" if auto_ai_enabled() else f"Semi-Manual Bank (cooldown {default_cooldown_days()} hari)"
         tg.send_message(
             cid,
-            "Akunmu Game Bot (Tahap 1 — Review Telegram)\n\n"
-            "Gunakan tombol menu di bawah atau ketik:\n"
-            "/games — daftar 8 game (1-tap inline button)\n"
-            "/poster <slug> [tema] — generate key art Gemini + poster live + caption + QA\n"
-            "/poster <slug> --existing [tema] — pakai key art existing (0 biaya API)\n"
-            "/quota — cek kuota key art harian & sisa disk VPS\n"
-            "/myid — cek User ID & Chat ID (bisa dipakai user baru)\n\n"
-            "Setelah klik Approve, bot kirim PNG full-res 1440×1800 + caption siap upload IG.",
+            f"Akunmu Game Bot — Mode: {mode_lbl}\n\n"
+            "Menu cepat di bawah atau command:\n"
+            "/bank [slug] — cek stok key art READY / COOLDOWN / EXPIRED\n"
+            "/addkeyart <slug> evergreen — upload key art baru (kirim bareng Document)\n"
+            "/addkeyart <slug> event YYYY-MM-DD — upload key art event bertanggal\n"
+            "/poster <slug> [tema] — render poster live + caption QA\n"
+            "/poster <slug> --ai [tema] — paksa generate key art baru via Gemini\n"
+            "/poster <slug> --force-existing — override aset yang masih cooldown\n"
+            "/quota — cek kuota Gemini & sisa disk VPS\n"
+            "/myid — cek User ID & Chat ID\n\n"
+            "Setelah klik Approve → klik '✅ Sudah Upload IG' untuk mulai cooldown.",
             reply_markup=build_main_keyboard(),
         )
+    elif cmd == "/bank":
+        parts = text.split()
+        target_slug = normalize_slug(parts[1]) if len(parts) >= 2 else None
+        tg.send_message(cid, format_bank_summary(target_slug, list(GAME_PROFILES.keys())), reply_markup=build_main_keyboard())
+    elif cmd == "/addkeyart":
+        handle_addkeyart(tg, msg, cid, text, uname)
     elif cmd == "/games":
         lines = [f"• {p['name']} (`{slug}`)" for slug, p in GAME_PROFILES.items()]
+        src_note = "AI Gemini" if auto_ai_enabled() else "Bank READY"
         tg.send_message(
             cid,
             "Daftar 8 game tersedia:\n"
             + "\n".join(lines)
-            + "\n\nTap tombol di bawah untuk langsung generate poster (AI key art + harga live), "
-            "atau ketik:\n/poster <slug> <tema>\n/poster <slug> --existing",
+            + f"\n\nTap tombol di bawah untuk render poster ({src_note} + harga live), "
+            "atau ketik:\n/poster <slug> <tema>\n/poster <slug> --ai",
             reply_markup=build_games_inline_keyboard(),
         )
     elif cmd == "/quota":
         limit = int(os.environ.get("KEYART_DAILY_LIMIT", "10"))
         used = read_quota_usage()
+        mode_lbl = "ON" if auto_ai_enabled() else "OFF (semi-manual)"
         tg.send_message(
             cid,
-            f"📊 Status Bot\n• Kuota key art hari ini: {used}/{limit}\n• Disk VPS: {format_disk_free()}",
+            f"📊 Status Bot\n"
+            f"• Auto AI Key Art: {mode_lbl}\n"
+            f"• Kuota Gemini hari ini: {used}/{limit}\n"
+            f"• Cooldown evergreen: {default_cooldown_days()} hari\n"
+            f"• Disk VPS: {format_disk_free()}",
             reply_markup=build_main_keyboard(),
         )
     elif cmd == "/poster":
         try:
-            slug, theme, use_ai = parse_poster_command(text)
-            if slug == "mlbb":
-                slug = "mobile-legends"
-            elif slug == "ff":
-                slug = "free-fire"
-            elif slug == "hok":
-                slug = "honor-of-kings"
-            elif slug == "pb":
-                slug = "point-blank"
-            elif slug == "pw2":
-                slug = "perfect-world-2"
-            elif slug == "dnm":
-                slug = "dragon-nest-m-classic"
-            tg.send_message(cid, f"⏳ Lagi proses {slug} ({'AI key art + live sync' if use_ai else 'key art existing + live sync'})...")
-            job = run_pipeline(slug, theme, use_ai_keyart=use_ai)
+            slug, theme, use_ai, allow_cd = parse_poster_command(text)
+            src_lbl = "AI key art + live sync" if use_ai else ("Bank/force + live sync" if allow_cd else "Bank READY + live sync")
+            tg.send_message(cid, f"⏳ Lagi proses {slug} ({src_lbl})...")
+            job = run_pipeline(slug, theme, use_ai_keyart=use_ai, allow_cooldown=allow_cd)
             send_job_preview(tg, cid, job)
         except Exception as exc:
-            tg.send_message(cid, f"❌ Gagal: {str(exc)[:500]}")
+            tg.send_message(cid, f"❌ Gagal: {str(exc)[:800]}")
 
 
 def handle_callback(tg: TelegramClient, cb: dict, allowed_users: set[int], approvers: set[int]):
@@ -489,13 +628,14 @@ def handle_callback(tg: TelegramClient, cb: dict, allowed_users: set[int], appro
         if arg not in GAME_PROFILES:
             tg.answer_callback(cb_id, "Game tidak valid.")
             return
+        use_ai = auto_ai_enabled()
         tg.answer_callback(cb_id, f"Memproses {GAME_PROFILES[arg]['name']}...")
-        tg.send_message(cid, f"⏳ Lagi proses {arg} (AI key art + live sync)...")
+        tg.send_message(cid, f"⏳ Lagi proses {arg} ({'AI key art' if use_ai else 'Bank READY'} + live sync)...")
         try:
-            job = run_pipeline(arg, theme=None, use_ai_keyart=True)
+            job = run_pipeline(arg, theme=None, use_ai_keyart=use_ai)
             send_job_preview(tg, cid, job)
         except Exception as exc:
-            tg.send_message(cid, f"❌ Gagal: {str(exc)[:500]}")
+            tg.send_message(cid, f"❌ Gagal: {str(exc)[:800]}")
         return
 
     job_id = arg
@@ -511,6 +651,24 @@ def handle_callback(tg: TelegramClient, cb: dict, allowed_users: set[int], appro
         tg.answer_callback(cb_id, "Approved! Mengirim file full-res...")
         tg.edit_reply_markup(cid, mid, {"inline_keyboard": []})
         handle_approve(tg, cid, job, uname)
+    elif action == "posted":
+        if approvers and uid not in approvers:
+            tg.answer_callback(cb_id, "Kamu belum ada di whitelist approver.", show_alert=True)
+            return
+        kid = job.get("keyart_id")
+        updated = mark_posted(kid, posted_by=uname) if kid else None
+        job["status"] = "posted_ig"
+        job["posted_by"] = uname
+        job["posted_at"] = dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).isoformat(timespec="seconds")
+        save_job(job)
+        tg.edit_reply_markup(cid, mid, {"inline_keyboard": []})
+        if updated:
+            _, status_lbl = compute_status(updated)
+            tg.answer_callback(cb_id, f"Tercatat! {status_lbl}")
+            tg.send_message(cid, f"📌 Tercatat sudah upload IG oleh {uname}.\nKey art {kid} → {status_lbl}.")
+        else:
+            tg.answer_callback(cb_id, "Status tercatat.")
+            tg.send_message(cid, f"📌 Job {job_id} ditandai sudah upload IG oleh {uname}.")
     elif action == "reject":
         if approvers and uid not in approvers:
             tg.answer_callback(cb_id, "Kamu belum ada di whitelist approver.", show_alert=True)
@@ -521,10 +679,17 @@ def handle_callback(tg: TelegramClient, cb: dict, allowed_users: set[int], appro
         tg.send_message(cid, f"❌ Job `{job_id}` dibatalkan oleh {uname}.")
     elif action in ("regen", "existing"):
         is_regen = action == "regen"
-        tg.answer_callback(cb_id, "Memproses ulang dengan Gemini AI..." if is_regen else "Memproses dengan key art existing...")
+        tg.answer_callback(cb_id, "Memproses ulang dengan Gemini AI..." if is_regen else "Memproses dari bank key art...")
         try:
             # Explicit 'Ganti Key Art (AI)' MUST fail loudly (never silently reuse old key art!).
-            new_job = run_pipeline(job["game"], job.get("theme"), use_ai_keyart=is_regen, job_id=job_id, strict_ai=is_regen)
+            new_job = run_pipeline(
+                job["game"],
+                job.get("theme"),
+                use_ai_keyart=is_regen,
+                job_id=job_id,
+                strict_ai=is_regen,
+                allow_cooldown=(not is_regen),
+            )
             send_job_preview(tg, cid, new_job)
         except Exception as exc:
             err_msg = str(exc)[:700]
@@ -548,11 +713,15 @@ def run_self_test():
         fb = os.path.join(KEYART_DIR, GAME_PROFILES[slug]["fallback_keyart"])
         assert os.path.isfile(fb), f"Missing fallback keyart: {fb}"
         print(f"  ✅ {slug}: refs={len(dr['refs'])}, fallback={os.path.basename(fb)}, model={dr['model']}")
-    assert parse_poster_command("/poster free-fire Winterlands 2026") == ("free-fire", "Winterlands 2026", True)
-    assert parse_poster_command("/poster mlbb --existing") == ("mlbb", None, False)
+    assert parse_poster_command("/poster free-fire Winterlands 2026") == ("free-fire", "Winterlands 2026", False, False)
+    assert parse_poster_command("/poster mlbb --ai") == ("mobile-legends", None, True, False)
+    assert parse_poster_command("/poster mlbb --force-existing") == ("mobile-legends", None, False, True)
     assert MENU_ALIASES["🆔 Cek My ID"] == "/myid"
+    assert MENU_ALIASES["🗂 Bank Key Art"] == "/bank"
     assert len(build_games_inline_keyboard()["inline_keyboard"]) == 4
-    print("  ✅ Command parser & custom keyboard OK")
+    summary = format_bank_summary(known_slugs=list(GAME_PROFILES.keys()))
+    assert "Total siap pakai:" in summary
+    print("  ✅ Command parser, custom keyboard & keyart bank OK")
     print(f"  ✅ Disk status: {format_disk_free()}")
     print("🎉 SELF-TEST PASSED!")
 
