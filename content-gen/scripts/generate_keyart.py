@@ -254,8 +254,13 @@ def generate_keyart(
         with urllib.request.urlopen(req, timeout=90) as resp:
             body = json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
-        err_text = exc.read().decode("utf-8", errors="replace")[:500]
-        raise RuntimeError(f"Gemini Image API HTTP {exc.code}: {err_text}") from exc
+        err_text = exc.read().decode("utf-8", errors="replace")
+        try:
+            err_json = json.loads(err_text)
+            msg = err_json.get("error", {}).get("message") or err_text[:300]
+        except Exception:
+            msg = err_text[:300]
+        raise RuntimeError(f"Gemini Image API HTTP {exc.code}: {msg.strip()}") from exc
     except Exception as exc:
         raise RuntimeError(f"Gemini Image API request gagal: {exc}") from exc
 

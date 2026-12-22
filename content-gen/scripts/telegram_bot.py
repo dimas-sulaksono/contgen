@@ -235,7 +235,7 @@ def build_job_keyboard(job_id: str) -> dict:
     }
 
 
-def run_pipeline(game_slug: str, theme: str | None, use_ai_keyart: bool, job_id: str | None = None) -> dict:
+def run_pipeline(game_slug: str, theme: str | None, use_ai_keyart: bool, job_id: str | None = None, strict_ai: bool = False) -> dict:
     if game_slug not in GAME_PROFILES:
         raise ValueError(f"Game '{game_slug}' tidak dikenal. Ketik /games untuk daftar slug.")
     profile = GAME_PROFILES[game_slug]
@@ -249,6 +249,7 @@ def run_pipeline(game_slug: str, theme: str | None, use_ai_keyart: bool, job_id:
 
     keyart_source = "existing"
     keyart_note = "Key art existing (0 biaya API)."
+    ai_error = None
     keyart_path = os.path.join(KEYART_DIR, profile["fallback_keyart"])
 
     if use_ai_keyart:
@@ -257,9 +258,14 @@ def run_pipeline(game_slug: str, theme: str | None, use_ai_keyart: bool, job_id:
             keyart_path = kr["out_path"]
             keyart_source = f"gemini:{kr['model']}"
             keyart_note = f"Key art baru ({kr['model']}, kuota {kr['quota_used']}/{kr['quota_limit']})."
+            print(f"[KEYART OK] job={jid} game={game_slug} model={kr['model']} bytes={kr['bytes']} quota={kr['quota_used']}/{kr['quota_limit']}", flush=True)
         except Exception as exc:
+            ai_error = str(exc)
+            print(f"[KEYART ERROR] job={jid} game={game_slug} strict={strict_ai} error={ai_error}", file=sys.stderr, flush=True)
+            if strict_ai:
+                raise RuntimeError(ai_error) from exc
             keyart_source = "existing_fallback"
-            keyart_note = f"AI key art gagal ({str(exc)[:140]}) → fallback key art existing."
+            keyart_note = f"⚠️ AI key art GAGAL → pakai fallback existing."
 
     items_csv = ",".join(profile["items"])
     compose_cmd = [
@@ -309,6 +315,7 @@ def run_pipeline(game_slug: str, theme: str | None, use_ai_keyart: bool, job_id:
         "theme": theme,
         "keyart_source": keyart_source,
         "keyart_note": keyart_note,
+        "ai_error": ai_error,
         "caption_mode": cap_mode,
         "poster_path": poster_path,
         "caption_path": caption_path,
@@ -320,6 +327,12 @@ def run_pipeline(game_slug: str, theme: str | None, use_ai_keyart: bool, job_id:
 
 
 def send_job_preview(tg: TelegramClient, chat_id: int, job: dict):
+    if job.get("ai_error"):
+        tg.send_message(
+            chat_id,
+            f"⚠️ AI KEY ART GAGAL (fallback ke key art existing)\n\n"
+            f"Detail error:\n{job['ai_error'][:700]}",
+        )
     summary = (
         f"🎮 {job['game_name']} ({job['id']})\n"
         f"🖼 {job['keyart_note']}\n"
@@ -507,12 +520,22 @@ def handle_callback(tg: TelegramClient, cb: dict, allowed_users: set[int], appro
         delete_job(job_id)
         tg.send_message(cid, f"❌ Job `{job_id}` dibatalkan oleh {uname}.")
     elif action in ("regen", "existing"):
-        tg.answer_callback(cb_id, "Memproses ulang poster...")
+        is_regen = action == "regen"
+        tg.answer_callback(cb_id, "Memproses ulang dengan Gemini AI..." if is_regen else "Memproses dengan key art existing...")
         try:
-            new_job = run_pipeline(job["game"], job.get("theme"), use_ai_keyart=(action == "regen"), job_id=job_id)
+            # Explicit 'Ganti Key Art (AI)' MUST fail loudly (never silently reuse old key art!).
+            new_job = run_pipeline(job["game"], job.get("theme"), use_ai_keyart=is_regen, job_id=job_id, strict_ai=is_regen)
             send_job_preview(tg, cid, new_job)
         except Exception as exc:
-            tg.send_message(cid, f"❌ Gagal proses ulang: {str(exc)[:500]}")
+            err_msg = str(exc)[:700]
+            print(f"[CALLBACK ERROR] action={action} job={job_id} error={err_msg}", file=sys.stderr, flush=True)
+            tg.send_message(
+                cid,
+                f"❌ Ganti Key Art (AI) GAGAL — poster tidak diubah!\n\n"
+                f"Detail error:\n{err_msg}\n\n"
+                f"Cek API key / billing / kuota Gemini, atau tekan tombol '♻️ Pakai Key Art Existing'.",
+                reply_markup={"inline_keyboard": [[{"text": "♻️ Pakai Key Art Existing", "callback_data": f"existing:{job_id}"}]]},
+            )
 
 
 def run_self_test():
